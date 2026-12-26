@@ -36,7 +36,7 @@ FTS5 with `remove_diacritics 2` removes diacritics, but it does not unify "أح�
 - Unify `أ إ آ ٱ` to `ا`, `ى/ئ` to `ي`, `ؤ` to `و`, and `ة` to `ه`.
 - Lowercase letters.
 
-The query is built from normalized words in quotes joined by `OR`, ranked by `bm25()`. Before building it, a small curated table maps common dialect words and phrases to their standard equivalents (`ابغى` → `أريد`, `اللي` → `الذي`, `وش صار` → `ماذا حدث`). The expansion happens at query time only, so stored messages and embeddings do not change and no re-import is needed.
+The query is built from normalized words in quotes joined by `OR`, ranked by `bm25()`. Before building it, a small curated table maps common dialect words and phrases to their standard equivalents (`ابغى` → `أريد`, `اللي` → `الذي`, `شلون` → `كيف`, `شو` → `ماذا`, `وش صار` → `ماذا حدث`). Ambiguous words such as `ابي`, `إيه`, and `هواية` are left literal because they also match other common meanings (`أبي`, "yes", "hobby"). The expansion happens at query time only, so stored messages and embeddings do not change and no re-import is needed.
 
 ### Why two vector tables?
 
@@ -64,7 +64,7 @@ If you try to add vectors with a different dimension, backend, or model, `embed_
 
 RRF needs no normalization of BM25 scores or distances, so it works with any backend (`vec0` with L2 distance or portable cosine).
 
-When you pass `--chat`, both lists are filtered on `chat_id` before fusion.
+When you pass `--chat`, `--since`, or `--until`, both lists are filtered before fusion. Date bounds are inclusive, comparing the `YYYY-MM-DD` prefix of the stored ISO timestamp. Filtered queries over-fetch candidates (for both FTS5 and `vec0`) so the top `k` results still have enough headroom after filtering.
 
 ## Embeddings
 
@@ -89,7 +89,7 @@ The embedded text is `"{sender}: {text}"` so that searches like "وعود أحم
 { "model": "granite3.2:8b", "prompt": "...", "stream": false }
 ```
 
-to `POST /api/generate`. Texts longer than 12,000 characters are clipped from the start (we keep the newest part) to avoid exceeding the context. Task extraction asks for pure JSON, cleans Markdown fences, and if parsing fails shows a clear error instead of crashing.
+to `POST /api/generate`. The summary prompt asks for fixed Arabic sections in order (`ملخص`, `القرارات`, `الوعود والالتزامات`, `المواعيد`, `نقاط مفتوحة`), tells the model to skip empty sections and not invent information, and includes one short example. Texts longer than 12,000 characters are clipped from the start (we keep the newest part) to avoid exceeding the context. Task extraction asks for pure JSON, cleans Markdown fences, and if parsing fails shows a clear error instead of crashing.
 
 ## Growth direction
 

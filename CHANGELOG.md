@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.3.0 - 2026-12-26
+
+- `pamyat search` accepts inclusive `--since YYYY-MM-DD` and `--until YYYY-MM-DD` date filters in hybrid, fts, and semantic modes, and combines them with `--chat`, `--limit`, and `--json` (#16, thanks @k9ddo).
+- Summaries use fixed Arabic sections (`ملخص`, `القرارات`, `الوعود والالتزامات`, `المواعيد`, `نقاط مفتوحة`) and skip empty ones (#13, thanks @iam-shivanshu).
+- Keyword search expands more Gulf, Egyptian, and Levantine dialect words and phrases, such as `شلون` → `كيف`, `وين` → `أين`, `امتى` → `متى`, `شو` → `ماذا`, `امبارح` → `أمس`, and `وايد` → `كثير`; ambiguous words such as `إيه` and `هواية` stay literal (#14, thanks @k9ddo).
+- Added importer edge-case tests for WhatsApp, Telegram, Discord, and Signal exports (#15, thanks @Song-d-s).
+- README, FAQ, and architecture notes updated for date filters, summary sections, and the expanded dialect list.
+- README install links now point to the 0.3.0 wheel.
+
 ## 0.2.2 - 2026-12-22
 
 - New Discord importer for DiscordChatExporter JSON exports, auto-detected on import and with `--platform discord` (#1, thanks @k9ddo).

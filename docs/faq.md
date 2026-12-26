@@ -47,11 +47,21 @@ to the previous message.
 ### Why does search not find a word with a different form?
 
 The FTS index normalizes diacritics and common letter variants (أ/ا، ى/ي، ة/ه) and expands
-common dialect words and phrases ("ابغى" → "أريد", "اللي" → "الذي", "وش صار" → "ماذا حدث"),
-but it does not reduce words to a stem. For example, "التقرير" and "تقرير" are different
+common dialect words and phrases ("ابغى" → "أريد", "اللي" → "الذي", "شلون" → "كيف", "شو" → "ماذا"),
+but it does not reduce words to a stem. Ambiguous words such as `إيه` ("yes") and `هواية` ("hobby")
+stay literal instead of expanding. For example, "التقرير" and "تقرير" are different
 words for the keyword index. The semantic index (with `pamyat embed` and the `semantic`
 extra) handles meaning better. Semantic search works fully offline after the model is
 downloaded once.
+
+### How do I limit search to a date range?
+
+Use `--since YYYY-MM-DD` and `--until YYYY-MM-DD`. Both bounds are inclusive, and they work in
+hybrid, `fts`, and `semantic` modes, with `--chat`, `--limit`, and `--json`:
+
+```bash
+pamyat search "تقرير المشروع" --chat "فريق العمل" --since 2024-05-01 --until 2024-05-31
+```
 
 ### Do I need Ollama?
 
@@ -64,8 +74,9 @@ ollama pull granite3.2:8b
 
 ### Why do summaries come out in Arabic?
 
-Summaries and tasks are designed for Arabic chats. The model reads the conversation and
-answers in Arabic, with names and dates kept as written. To change that, edit the prompt
+Summaries and tasks are designed for Arabic chats. `pamyat summarize` asks for five fixed
+sections (`ملخص`, `القرارات`, `الوعود والالتزامات`, `المواعيد`, `نقاط مفتوحة`), skips empty
+ones, and keeps names and dates as written. To change that, edit the prompt
 in `src/pamyat/summarize/ollama_client.py`.
 
 ### What if I change the embedding model?

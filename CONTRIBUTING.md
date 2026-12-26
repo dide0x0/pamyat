@@ -36,9 +36,8 @@ pytest
 
 ## Good first issues
 
-- **More dialect variants:** add common Gulf, Egyptian, and Levantine words and phrases to the table in `src/pamyat/search/fts.py`, with tests.
-- **Improve the summary prompt:** make it return fixed headings and bullet points with few-shot examples.
-- **More importer tests:** add edge-case exports (iOS WhatsApp dates, multi-line messages, system events, Signal without a sender) with tests.
+- **Search by sender:** add `--sender NAME` to `pamyat search` in hybrid, fts, and semantic modes, with tests.
+- **CSV export:** add `--format csv` to `pamyat export` with proper quoting for commas, quotes, and newlines, with tests.
 - **Tauri interface:** a small start that shows `search` and `chats`.
 
 ## Reporting a bug

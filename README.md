@@ -14,7 +14,7 @@
 **Память** (Russian for "memory") is a fully local command-line tool. It imports chat exports from WhatsApp, Telegram, Discord, and Signal, builds a hybrid index (keywords + semantic) inside one SQLite file, and answers your questions in natural language. No account, no API, no keys, and no connection outside your device.
 
 ```bash
-pip install https://github.com/dide0x0/pamyat/releases/latest/download/pamyat-0.2.2-py3-none-any.whl
+pip install https://github.com/dide0x0/pamyat/releases/latest/download/pamyat-0.3.0-py3-none-any.whl
 pamyat demo
 ```
 
@@ -38,10 +38,10 @@ pamyat demo
 | Feature | Description |
 |---|---|
 | Flexible import | WhatsApp `.txt` (Android and iOS, Arabic/English, multi-line messages), Telegram `.json`, Discord (DiscordChatExporter JSON), and Signal Desktop `.txt` |
-| Hybrid search | FTS5 (BM25) + vectors (`sqlite-vec` or a portable fallback) + RRF fusion |
+| Hybrid search | FTS5 (BM25) + vectors (`sqlite-vec` or a portable fallback) + RRF fusion; optional `--since` / `--until` date range in every mode |
 | Natural language search | "موعد السفر" or "وعود أحمد" with context, date, and sender |
-| Arabic dialects | Keyword search expands common dialect words and phrases ("ابغى" → "أريد", "وش صار" → "ماذا حدث") |
-| Arabic summaries | Through local Ollama with the `granite3.2:8b` model |
+| Arabic dialects | Keyword search expands common dialect words and phrases ("ابغى" → "أريد", "شلون" → "كيف", "وين" → "أين", "شو" → "ماذا") |
+| Arabic summaries | Through local Ollama (`granite3.2:8b`) with fixed, skimmable Arabic sections |
 | Commitment extraction | "Who promised what and when" as a structured JSON array |
 | 100% local | No network except `localhost` for Ollama, and `pamyat doctor` checks that |
 | Fallback index | Works fully without model downloads: word and n-gram matching with one command |
@@ -55,10 +55,10 @@ The package is on the GitHub releases page. Install the latest wheel:
 
 ```bash
 # Core (light)
-pip install https://github.com/dide0x0/pamyat/releases/latest/download/pamyat-0.2.2-py3-none-any.whl
+pip install https://github.com/dide0x0/pamyat/releases/latest/download/pamyat-0.3.0-py3-none-any.whl
 
 # Real semantic search + sqlite-vec
-pip install "pamyat[semantic] @ https://github.com/dide0x0/pamyat/releases/latest/download/pamyat-0.2.2-py3-none-any.whl"
+pip install "pamyat[semantic] @ https://github.com/dide0x0/pamyat/releases/latest/download/pamyat-0.3.0-py3-none-any.whl"
 ```
 
 Or install straight from source:
@@ -113,8 +113,11 @@ pamyat embed
 pamyat search "متى اتفقنا على موعد السفر؟"
 pamyat search "وعود أحمد" --chat "العمل" --limit 5
 pamyat search "خطة التسويق" --mode semantic
+pamyat search "تقرير المشروع" --since 2024-05-01 --until 2024-05-31
 pamyat search "التقرير" --json
 ```
+
+`--since` and `--until` take `YYYY-MM-DD`, include both boundary days, and work with `--mode`, `--chat`, `--limit`, and `--json`.
 
 ### 6. Summarize and extract commitments (optional, through Ollama)
 
@@ -126,6 +129,8 @@ pamyat summarize --chat "رحلة العمل"
 pamyat summarize --last 100 --json
 pamyat tasks --chat "فريق العمل"
 ```
+
+Summaries use fixed Arabic sections (`ملخص`, `القرارات`, `الوعود والالتزامات`, `المواعيد`, `نقاط مفتوحة`) and skip empty ones.
 
 Example `tasks` output:
 
@@ -143,7 +148,7 @@ Example `tasks` output:
 | `pamyat demo` | Instant trial with bundled data |
 | `pamyat import PATH...` | Import WhatsApp, Telegram, Discord, or Signal files |
 | `pamyat embed [--reset]` | Build or rebuild embeddings |
-| `pamyat search QUERY` | Hybrid/literal/semantic search |
+| `pamyat search QUERY` | Hybrid/literal/semantic search with `--chat`, `--since`, `--until`, `--limit`, and `--json` |
 | `pamyat summarize` | Summarize a chat in Arabic |
 | `pamyat tasks` | Extract commitments as JSON |
 | `pamyat chats` | List chats and message counts |
@@ -196,10 +201,10 @@ More details in [docs/privacy.md](docs/privacy.md).
 ```
 
 1. **Importer** turns the file into `Message(platform, chat_id, sender, timestamp, text)` and removes duplicates with a SHA-256 fingerprint.
-2. **FTS5 index** stores normalized text (removes diacritics and unifies alef, yaa, and taa marbuta) and expands common dialect words and phrases in the query ("ابغى" → "أريد", "وش صار" → "ماذا حدث"), so it finds "احمد" and "أحمد", "موعدُ" and "موعد" alike.
+2. **FTS5 index** stores normalized text (removes diacritics and unifies alef, yaa, and taa marbuta) and expands common dialect words and phrases in the query ("ابغى" → "أريد", "شلون" → "كيف", "وش صار" → "ماذا حدث"), so it finds "احمد" and "أحمد", "موعدُ" and "موعد" alike.
 3. **Semantic index** stores one vector per message in `sqlite-vec` (`vec0`) with a portable copy in `message_vectors`.
 4. **Hybrid search** merges the FTS5 ranking and the KNN ranking through Reciprocal Rank Fusion: `Σ 1/(60 + rank)`.
-5. **Summaries** send the chat text to local Ollama only.
+5. **Summaries** send the chat text to local Ollama only, asking for the fixed Arabic sections.
 
 Details in [docs/architecture.md](docs/architecture.md).
 
@@ -281,6 +286,7 @@ pamyat/
 - [x] Arabic summaries and commitment extraction through Ollama
 - [x] `demo` and `doctor` commands and tests
 - [x] Arabic dialect and spelling variants in keyword search
+- [x] Search date filters and structured Arabic summary sections
 - [ ] Topic timeline
 - [ ] Arabic OCR for screenshots (optional)
 - [ ] Tauri v2 desktop interface
@@ -290,7 +296,7 @@ pamyat/
 ## Contributing
 
 Contributions are welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md).
-Look for the open [good first issues](https://github.com/dide0x0/pamyat/labels/good%20first%20issue), such as improving the summary prompt or adding more Arabic dialect variants.
+Look for open [good first issues](https://github.com/dide0x0/pamyat/labels/good%20first%20issue), or open a discussion with an idea for search, summaries, or a new importer.
 
 Questions and ideas are welcome in [Discussions](https://github.com/dide0x0/pamyat/discussions).
 For common questions, see the [FAQ](docs/faq.md).
@@ -300,7 +306,9 @@ For common questions, see the [FAQ](docs/faq.md).
 Thanks to everyone who has contributed:
 
 - [@kr1shhna](https://github.com/kr1shhna) — the `pamyat export` command
-- [@k9ddo](https://github.com/k9ddo) — export `--output` and `--platform` options, the Discord and Signal importers, and Arabic dialect search
+- [@k9ddo](https://github.com/k9ddo) — export `--output` and `--platform` options, the Discord and Signal importers, Arabic dialect search, and `search --since`/`--until` date filters
+- [@iam-shivanshu](https://github.com/iam-shivanshu) — fixed-section Arabic summary prompt
+- [@Song-d-s](https://github.com/Song-d-s) — importer edge-case tests
 
 ## License
 
