@@ -159,3 +159,20 @@ def test_fts_expands_dialect_and_spelling_variants(db):
     # Other curated single-word and hamza variants match.
     assert len(fts.search(db, "ليش")) == 1
     assert len(fts.search(db, "مسئول")) == 1
+
+
+def test_fts_expands_additional_arabic_dialect_variants(db):
+    _add(db, "أحمد", "أين الاجتماع")
+    _add(db, "سارة", "متى الموعد")
+    _add(db, "خالد", "وصل أمس")
+    _add(db, "منى", "شكرا كثير")
+    _add(db, "عمر", "كيف حالك اليوم")
+    db.commit()
+
+    assert len(fts.search(db, "وين")) == 1
+    assert len(fts.search(db, "فين")) == 1
+    assert len(fts.search(db, "امتى")) == 1
+    assert len(fts.search(db, "امبارح")) == 1
+    assert len(fts.search(db, "وايد")) == 1
+    assert len(fts.search(db, "شو اخبارك")) == 1
+
