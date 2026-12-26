@@ -192,6 +192,9 @@ def search_cmd(
     until: Optional[str] = typer.Option(
         None, "--until", help="Only messages on or before YYYY-MM-DD."
     ),
+    sender: Optional[str] = typer.Option(
+        None, "--sender", help="Only messages from this sender (exact name)."
+    ),
     json_output: bool = typer.Option(False, "--json", help="Print results as JSON."),
 ) -> None:
     """Search messages with keywords, vectors, or both."""
@@ -229,6 +232,7 @@ def search_cmd(
                 chat_id=chat,
                 since=since,
                 until=until,
+                sender=sender,
                 embedder=embedder,
             )
         except ValueError as exc:

@@ -228,3 +228,48 @@ def test_search_date_range_filters_all_modes(db, embedder):
     with pytest.raises(ValueError, match="after"):
         run_search(db, "رحلة", since="2024-05-20", until="2024-05-01")
 
+
+def test_search_sender_filters_all_modes(db, embedder):
+    _add(db, "أحمد", "رحلة مبكرة", hour=9)
+    _add(db, "أحمد", "رحلة أخرى", hour=10, chat="other")
+    _add(db, "سارة", "رحلة متأخرة", hour=11)
+    _add(db, "أحمد علي", "رحلة طويلة", hour=12)
+    db.commit()
+    embed_pending(db, embedder)
+
+    def texts(**filters):
+        res = run_search(db, "رحلة", embedder=embedder, **filters)
+        return {hit.message["text"] for hit in res.hits}
+
+    for mode in ("fts", "semantic", "hybrid"):
+        # The name must match in full, so "أحمد علي" stays out.
+        assert texts(mode=mode, sender="أحمد") == {"رحلة مبكرة", "رحلة أخرى"}
+        assert texts(mode=mode, sender="أحمد", chat_id="c") == {"رحلة مبكرة"}
+        assert texts(mode=mode, sender="سارة", since="2024-01-15") == {"رحلة متأخرة"}
+        assert texts(mode=mode, sender="سارة", since="2024-01-16") == set()
+        assert texts(mode=mode, sender="خالد") == set()
+
+
+def test_sqlite_vec_hits_are_filtered_by_sender(db, embedder):
+    for sender in ("أحمد", "سارة"):
+        _add(db, sender, "رحلة")
+    db.commit()
+    embed_pending(db, embedder)
+    ids = {row["sender"]: row["id"] for row in db.execute("SELECT id, sender FROM messages")}
+
+    # Tests run without the extension, so check the filter for its results directly.
+    all_ids = list(ids.values())
+    assert vector._filter_ids(db, all_ids, None, None, None, "سارة") == {ids["سارة"]}
+    assert vector._filter_ids(db, all_ids, "c", None, None, "خالد") == set()
+    assert vector._filter_ids(db, all_ids, None, None, None, None) == set(all_ids)
+
+
+def test_fts_finds_a_quiet_sender_in_a_busy_chat(db):
+    for minute in range(300):
+        sent = datetime(2024, 1, 15, minute // 60, minute % 60)
+        insert_message(db, Message("whatsapp", "c", "سارة", sent, "رحلة"))
+    _add(db, "خالد", "ربما نؤجل الـ رحلة إلى أسبوع آخر إذا وافق الجميع على ذلك", hour=20)
+    db.commit()
+
+    hits = run_search(db, "رحلة", mode="fts", sender="خالد").hits
+    assert [hit.message["sender"] for hit in hits] == ["خالد"]
