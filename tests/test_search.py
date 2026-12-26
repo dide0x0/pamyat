@@ -161,6 +161,45 @@ def test_fts_expands_dialect_and_spelling_variants(db):
     assert len(fts.search(db, "مسئول")) == 1
 
 
+def test_fts_expands_additional_arabic_dialect_variants(db):
+    _add(db, "أحمد", "أين الاجتماع")
+    _add(db, "سارة", "متى الموعد")
+    _add(db, "خالد", "وصل أمس")
+    _add(db, "منى", "شكرا كثير")
+    _add(db, "عمر", "كيف حالك اليوم")
+    _add(db, "ليلى", "ماذا تريد")
+    _add(db, "هند", "إيه أنا جاهز")
+    _add(db, "ياسر", "عندي هواية الرسم")
+    db.commit()
+
+    # Each dialect form expands to the single message with its standard equivalent.
+    for query in (
+        "شلون",
+        "ازاي",
+        "كيفاش",
+        "وين",
+        "فين",
+        "امتى",
+        "إيمتى",
+        "وقتاش",
+        "شو",
+        "إيش",
+        "ماذا",
+        "امبارح",
+        "البارحة",
+        "وايد",
+        "كتير",
+    ):
+        assert len(fts.search(db, query)) == 1, query
+
+    for query in ("كيف حالك", "شو أخبارك", "وش أخبارك", "عامل إيه"):
+        assert len(fts.search(db, query)) == 1, query
+
+    # "إيه" ("yes") and "هواية" ("hobby") stay literal and do not expand.
+    assert len(fts.search(db, "إيه")) == 1
+    assert len(fts.search(db, "هواية")) == 1
+
+
 def test_search_date_range_filters_all_modes(db, embedder):
     for day, text in (
         (1, "رحلة مبكرة"),

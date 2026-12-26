@@ -8,6 +8,8 @@ from ..textnorm import normalize_arabic, tokenize
 
 # Curated normalized Arabic dialect/spelling groups.
 # "ابي" is intentionally excluded because it normalizes identically to "أبي" (my father).
+# "إيه" is excluded from the "what" group because it also means "yes", and "هواية"
+# is excluded from the "a lot" group because it also means "hobby". Both stay literal.
 _SYNONYM_GROUPS: tuple[tuple[str, ...], ...] = (
     ("ابغي", "ودي", "عايز", "اريد"),
     ("اللي", "الذي", "التي"),
@@ -15,10 +17,17 @@ _SYNONYM_GROUPS: tuple[tuple[str, ...], ...] = (
     ("ليش", "ليه", "لماذا"),
     ("شيء", "شي"),
     ("مسوول", "مسيول"),
+    ("كيف", "شلون", "ازاي", "كيفاش"),
+    ("اين", "وين", "فين"),
+    ("متى", "امتى", "إيمتى", "وقتاش"),
+    ("ماذا", "شو", "إيش"),
+    ("امس", "امبارح", "البارحة"),
+    ("كثير", "وايد", "كتير"),
 )
 
 _PHRASE_GROUPS: tuple[tuple[str, ...], ...] = (
     ("وش صار", "ايش صار", "ويش صار", "ماذا حدث", "ماذا حصل"),
+    ("كيف حالك", "شو أخبارك", "وش أخبارك", "عامل إيه"),
 )
 
 
