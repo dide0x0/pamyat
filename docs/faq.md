@@ -63,6 +63,14 @@ hybrid, `fts`, and `semantic` modes, with `--chat`, `--limit`, and `--json`:
 pamyat search "تقرير المشروع" --chat "فريق العمل" --since 2024-05-01 --until 2024-05-31
 ```
 
+### How do I search one person's messages?
+
+Use `--sender` with the full name as search results show it:
+
+```bash
+pamyat search "موعد السفر" --sender "أحمد"
+```
+
 ### Do I need Ollama?
 
 Only for `pamyat summarize` and `pamyat tasks`. Import and search work without it.

@@ -64,7 +64,7 @@ If you try to add vectors with a different dimension, backend, or model, `embed_
 
 RRF needs no normalization of BM25 scores or distances, so it works with any backend (`vec0` with L2 distance or portable cosine).
 
-When you pass `--chat`, `--since`, or `--until`, both lists are filtered before fusion. Date bounds are inclusive, comparing the `YYYY-MM-DD` prefix of the stored ISO timestamp. Filtered queries over-fetch candidates (for both FTS5 and `vec0`) so the top `k` results still have enough headroom after filtering.
+When you pass `--chat`, `--sender`, `--since`, or `--until`, both lists are filtered before fusion. The keyword query filters in SQL. Date bounds are inclusive, comparing the `YYYY-MM-DD` prefix of the stored ISO timestamp. Filtered `vec0` queries over-fetch candidates so the top `k` results still have enough headroom after filtering.
 
 ## Embeddings
 
