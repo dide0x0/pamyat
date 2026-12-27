@@ -16,7 +16,7 @@ pytest
 - Python 3.11 or newer.
 - Tests need no internet, no Ollama, and no `sqlite-vec`.
 - The MCP tests in `tests/test_mcp.py` need the optional SDK and are skipped without it; use `pip install -e ".[dev,mcp]"` to run them too.
-- To try the interface: `pamyat demo`, then `pamyat --db pamyat-demo.db search "ماذا وعد أحمد؟"`.
+- To try the interface: `pamyat demo`, then `pamyat --db pamyat-demo.db search "ماذا وعد أحمد؟"` or `pamyat --db pamyat-demo.db topics`.
 
 ## Code rules
 

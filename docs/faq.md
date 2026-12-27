@@ -71,6 +71,17 @@ Use `--sender` with the full name as search results show it:
 pamyat search "موعد السفر" --sender "أحمد"
 ```
 
+### How do I see a chat's topics over time?
+
+Use `pamyat topics`. It splits each chat into bursts separated by quiet gaps and labels each topic with keywords, participants, and the first message:
+
+```bash
+pamyat topics --chat "رحلة العمل"
+pamyat topics --gap 12 --limit 10 --json
+```
+
+`--gap` is the number of quiet hours that starts a new topic (default 6), and `--limit` keeps the latest topics (default 20). `--chat`, `--platform`, `--since`, and `--until` narrow the timeline. It runs locally with no Ollama, embedding model, or network.
+
 ### Can I export a chat to CSV?
 
 Yes. Use `--format csv` with `pamyat export`, and `--output` / `-o` to write a file:
@@ -96,15 +107,15 @@ If no messages fall inside the range, the command exits with an error before wri
 Yes, through MCP. Install the extra and start the stdio server:
 
 ```bash
-pip install "pamyat[mcp] @ https://github.com/dide0x0/pamyat/releases/latest/download/pamyat-0.5.1-py3-none-any.whl"
+pip install "pamyat[mcp] @ https://github.com/dide0x0/pamyat/releases/latest/download/pamyat-0.6.0-py3-none-any.whl"
 pamyat mcp
 ```
 
-Point your MCP client at the command `pamyat` with argument `mcp`, and add `--db PATH` before `mcp` if your database is not the default. The server offers `search_chats`, `list_chats`, `chat_stats`, `summarize_chat`, and `extract_tasks`. Summaries and tasks still use local Ollama only.
+Point your MCP client at the command `pamyat` with argument `mcp`, and add `--db PATH` before `mcp` if your database is not the default. The server offers `search_chats`, `list_chats`, `chat_stats`, `topic_timeline`, `summarize_chat`, and `extract_tasks`. Summaries and tasks still use local Ollama only.
 
 ### Do I need Ollama?
 
-Only for `pamyat summarize` and `pamyat tasks`. Import and search work without it.
+Only for `pamyat summarize` and `pamyat tasks`. Import, search, topics, and export work without it.
 If you use Ollama, pull the model first:
 
 ```bash
