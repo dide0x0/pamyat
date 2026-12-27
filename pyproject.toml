@@ -21,6 +21,7 @@ keywords = [
     "semantic-search",
     "sqlite-vec",
     "ollama",
+    "mcp",
 ]
 classifiers = [
     "Development Status :: 3 - Alpha",
@@ -47,6 +48,9 @@ semantic = [
     "fastembed>=0.4",
     "sqlite-vec>=0.1.6",
 ]
+mcp = [
+    "mcp>=1.9",
+]
 dev = [
     "pytest>=8.0",
     "ruff>=0.6",
@@ -54,6 +58,7 @@ dev = [
 all = [
     "fastembed>=0.4",
     "sqlite-vec>=0.1.6",
+    "mcp>=1.9",
     "pytest>=8.0",
     "ruff>=0.6",
 ]
