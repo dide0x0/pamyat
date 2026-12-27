@@ -81,6 +81,27 @@ pamyat export --chat "Team" --format csv -o team.csv
 
 The file has `timestamp,sender,text` columns in chronological order, with standard CSV quoting.
 
+### Can I export only part of a chat by date?
+
+Yes. `pamyat export` accepts the same inclusive `--since YYYY-MM-DD` and `--until YYYY-MM-DD` bounds as search, in Markdown, JSON, and CSV, and together with `--platform` and `--output`:
+
+```bash
+pamyat export --chat "Team" --since 2024-05-01 --until 2024-05-31 --format md -o may.md
+```
+
+If no messages fall inside the range, the command exits with an error before writing any output file.
+
+### Can local agents use Память?
+
+Yes, through MCP. Install the extra and start the stdio server:
+
+```bash
+pip install "pamyat[mcp] @ https://github.com/dide0x0/pamyat/releases/latest/download/pamyat-0.5.0-py3-none-any.whl"
+pamyat mcp
+```
+
+Point your MCP client at the command `pamyat` with argument `mcp`, and add `--db PATH` before `mcp` if your database is not the default. The server offers `search_chats`, `list_chats`, `chat_stats`, `summarize_chat`, and `extract_tasks`. Summaries and tasks still use local Ollama only.
+
 ### Do I need Ollama?
 
 Only for `pamyat summarize` and `pamyat tasks`. Import and search work without it.

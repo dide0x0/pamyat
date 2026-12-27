@@ -17,10 +17,12 @@
 | `search` with `PAMYAT_EMBED_BACKEND=hash` | None |
 | `embed` with `fastembed` | Model download once, then none |
 | `summarize` / `tasks` | `localhost` only through Ollama |
+| `mcp` | None for search, chat, and stats tools; `localhost` only for summary and task tools |
 | `demo` | None |
 
 - Ollama addresses are allowed only if they are `localhost`, `127.0.0.1`, or `::1`. Any other address is refused by `ensure_local_url` before any request is sent.
 - `pamyat doctor` checks `localhost` only, and sends no chats.
+- `pamyat mcp` speaks MCP over stdio with the client process you start, and opens no network connection except the local Ollama address used by the summary and task tools.
 - To block any connection, install the package without `[semantic]` and use `PAMYAT_EMBED_BACKEND=hash`. Keyword search stays fully available.
 
 ## What the tool does not do
