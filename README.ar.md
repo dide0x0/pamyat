@@ -10,7 +10,7 @@
 **Память** (بالروسية: ذاكرة) أداة سطر أوامر تعمل محليًا بالكامل. تستورد محادثاتك من واتساب وتيليجرام وديسكورد وسيجنال، وتبني فهرسًا هجينًا (كلمات مفتاحية + معنى) داخل ملف SQLite واحد، ثم تجيب عن أسئلتك بالعربية. لا حساب، ولا مفتاح API، ولا اتصال خارج جهازك.
 
 ```bash
-pip install https://github.com/dide0x0/pamyat/releases/latest/download/pamyat-0.6.0-py3-none-any.whl
+pip install pamyat
 pamyat demo
 ```
 
@@ -44,13 +44,13 @@ pamyat demo
 
 ```bash
 # الأساسي (خفيف)
-pip install https://github.com/dide0x0/pamyat/releases/latest/download/pamyat-0.6.0-py3-none-any.whl
+pip install pamyat
 
 # البحث الدلالي الحقيقي مع sqlite-vec
-pip install "pamyat[semantic] @ https://github.com/dide0x0/pamyat/releases/latest/download/pamyat-0.6.0-py3-none-any.whl"
+pip install "pamyat[semantic]"
 
 # خادم MCP
-pip install "pamyat[mcp] @ https://github.com/dide0x0/pamyat/releases/latest/download/pamyat-0.6.0-py3-none-any.whl"
+pip install "pamyat[mcp]"
 ```
 
 أو من المصدر:
