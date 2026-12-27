@@ -287,6 +287,107 @@ def test_cli_export_csv_header_order_quoting_and_output(tmp_path):
     ]
 
 
+def test_cli_export_date_range_all_formats(tmp_path):
+    chat = tmp_path / "chat.txt"
+    chat.write_text(
+        "01/05/2024, 09:00 - Ahmed: travel early\n"
+        "10/05/2024, 15:30 - Sara: travel middle\n"
+        "20/05/2024, 18:00 - Omar: travel late\n",
+        encoding="utf-8",
+    )
+    args = ["--db", str(tmp_path / "p.db")]
+    assert runner.invoke(app, [*args, "import", str(chat), "--chat", "Team"]).exit_code == 0
+    bounded = [
+        *args, "export", "--chat", "Team",
+        "--since", "2024-05-01", "--until", "2024-05-10",
+    ]
+
+    json_res = runner.invoke(app, [*bounded, "--format", "json"])
+    assert json_res.exit_code == 0, json_res.output
+    json_rows = json.loads(json_res.stdout)["messages"]
+    assert [row["text"] for row in json_rows] == ["travel early", "travel middle"]
+
+    csv_res = runner.invoke(app, [*bounded, "--format", "csv"])
+    assert csv_res.exit_code == 0, csv_res.output
+    assert list(csv.reader(io.StringIO(csv_res.stdout))) == [
+        ["timestamp", "sender", "text"],
+        ["2024-05-01T09:00:00", "Ahmed", "travel early"],
+        ["2024-05-10T15:30:00", "Sara", "travel middle"],
+    ]
+
+    md_res = runner.invoke(app, [*bounded, "--format", "md"])
+    assert md_res.exit_code == 0, md_res.output
+    assert "travel early" in md_res.stdout and "travel middle" in md_res.stdout
+    assert "travel late" not in md_res.stdout
+
+
+def test_cli_export_date_validation_and_empty_range(tmp_path):
+    chat = tmp_path / "chat.txt"
+    chat.write_text("10/05/2024, 15:30 - Sara: travel middle\n", encoding="utf-8")
+    args = ["--db", str(tmp_path / "p.db")]
+    assert runner.invoke(app, [*args, "import", str(chat), "--chat", "Team"]).exit_code == 0
+
+    bad_cases = (
+        (["--since", "2024-99-99"], "Invalid --since"),
+        (["--until", "not-a-date"], "Invalid --until"),
+        (["--since", "2024-05-20", "--until", "2024-05-01"], "must not be after"),
+    )
+    for date_options, message in bad_cases:
+        result = runner.invoke(app, [*args, "export", "--chat", "Team", *date_options])
+        assert result.exit_code == 1
+        assert result.stdout == ""
+        assert message in result.stderr
+        assert "Traceback" not in result.stderr
+
+    output = tmp_path / "empty.json"
+    empty = runner.invoke(
+        app,
+        [
+            *args, "export", "--chat", "Team", "--format", "json",
+            "--since", "2024-05-01", "--until", "2024-05-09",
+            "--output", str(output),
+        ],
+    )
+    assert empty.exit_code == 1
+    assert empty.stdout == ""
+    assert "No messages found in that date range" in empty.stderr
+    assert not output.exists()
+
+
+def test_cli_export_platform_with_date_range(tmp_path):
+    whatsapp = tmp_path / "whatsapp.txt"
+    whatsapp.write_text(
+        "01/05/2024, 09:00 - Ahmed: wa early\n"
+        "20/05/2024, 18:00 - Ahmed: wa late\n",
+        encoding="utf-8",
+    )
+    telegram = tmp_path / "telegram.json"
+    telegram.write_text(
+        json.dumps({
+            "messages": [
+                {"from": "Sara", "date": "2024-05-05T09:00:00", "text": "tg early"},
+                {"from": "Sara", "date": "2024-05-25T09:00:00", "text": "tg late"},
+            ]
+        }),
+        encoding="utf-8",
+    )
+    args = ["--db", str(tmp_path / "p.db")]
+    for path in (whatsapp, telegram):
+        assert runner.invoke(app, [*args, "import", str(path), "--chat", "Team"]).exit_code == 0
+
+    result = runner.invoke(
+        app,
+        [
+            *args, "export", "--chat", "Team", "--platform", "telegram",
+            "--since", "2024-05-01", "--until", "2024-05-10", "--format", "json",
+        ],
+    )
+    assert result.exit_code == 0, result.output
+    data = json.loads(result.stdout)
+    assert [row["text"] for row in data["messages"]] == ["tg early"]
+    assert all(row["platform"] == "telegram" for row in data["messages"])
+
+
 def test_cli_search_date_range_and_validation(tmp_path, monkeypatch):
     monkeypatch.setenv("PAMYAT_EMBED_BACKEND", "hash")
     chat = tmp_path / "chat.txt"
