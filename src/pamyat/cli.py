@@ -13,7 +13,7 @@ from enum import StrEnum
 from importlib import resources
 from pathlib import Path
 from string import punctuation
-from typing import Annotated, NoReturn, Optional
+from typing import Annotated, Any, NoReturn, Optional
 
 import httpx
 import typer
@@ -31,6 +31,7 @@ from .mcp_server import build_server, mcp_available
 from .search.service import MODES, hit_to_dict, normalize_date_range, run_search
 from .storage import connect, has_vec, iter_messages, list_chats, stats
 from .summarize import ollama_client
+from .topics import DEFAULT_GAP_HOURS, DEFAULT_LIMIT, MAX_LIMIT, build_timeline
 
 app = typer.Typer(
     add_completion=False,
@@ -260,6 +261,111 @@ def search_cmd(
             console.print(f"   {escape(str(message['text']))}\n")
     finally:
         conn.close()
+
+
+def _short_timestamp(timestamp: str) -> str:
+    return timestamp.replace("T", " ")[:16]
+
+
+def _topic_span(start: str, end: str) -> str:
+    start_text = _short_timestamp(start)
+    end_text = _short_timestamp(end)
+    if start_text == end_text:
+        return start_text
+    if start_text[:10] == end_text[:10]:
+        return f"{start_text}–{end_text[11:]}"
+    return f"{start_text} → {end_text}"
+
+
+def _clip_line(text: str, limit: int = 120) -> str:
+    line = " ".join(text.split())
+    if len(line) <= limit:
+        return line
+    return line[: limit - 3].rstrip() + "..."
+
+
+def _print_timeline(payload: dict[str, Any]) -> None:
+    topics = payload["topics"]
+    if not topics:
+        console.print("No topics found.")
+        return
+    total = payload["total"]
+    heading = f"Timeline: {total} topic" + ("" if total == 1 else "s")
+    if len(topics) < total:
+        heading += f" (showing the latest {len(topics)})"
+    console.print(f"[bold]{escape(heading)}[/bold]\n")
+    for index, topic in enumerate(topics, start=1):
+        count = topic["messages"]
+        unit = "message" if count == 1 else "messages"
+        console.print(
+            f"[bold cyan]{index}.[/bold cyan] "
+            f"[bold]{escape(_topic_span(topic['start'], topic['end']))}[/bold] · "
+            f"{escape(str(topic['platform']))} / {escape(str(topic['chat_id']))} · "
+            f"{count} {unit}"
+        )
+        participants = ", ".join(str(name) for name in topic["participants"])
+        console.print(f"   [dim]Participants:[/dim] {escape(participants)}")
+        if topic["keywords"]:
+            keywords = ", ".join(str(word) for word in topic["keywords"])
+            console.print(f"   [dim]Keywords:[/dim] {escape(keywords)}")
+        preview = _clip_line(str(topic["first_message"]))
+        if preview:
+            console.print(
+                f"   [dim]First:[/dim] {escape(topic['first_sender'])}: {escape(preview)}"
+            )
+        console.print()
+
+
+@app.command("topics")
+def topics_cmd(
+    ctx: typer.Context,
+    chat: str | None = typer.Option(None, "--chat", help="Only messages from one chat."),
+    platform: str | None = typer.Option(
+        None, "--platform", help="Only messages from whatsapp, telegram, discord, or signal."
+    ),
+    since: str | None = typer.Option(
+        None, "--since", help="Only messages on or after YYYY-MM-DD."
+    ),
+    until: str | None = typer.Option(
+        None, "--until", help="Only messages on or before YYYY-MM-DD."
+    ),
+    gap: float = typer.Option(
+        DEFAULT_GAP_HOURS,
+        "--gap",
+        help="Quiet hours between messages before a new topic starts.",
+    ),
+    limit: int = typer.Option(
+        DEFAULT_LIMIT,
+        "--limit",
+        min=1,
+        max=MAX_LIMIT,
+        help="Maximum number of recent topics to show.",
+    ),
+    json_output: bool = typer.Option(False, "--json", help="Print the timeline as JSON."),
+) -> None:
+    """Group messages into a timeline of topics labelled with keywords."""
+    settings = _settings(ctx)
+    conn = connect(settings.db_path)
+    try:
+        try:
+            payload = build_timeline(
+                conn,
+                chat_id=chat,
+                platform=platform,
+                since=since,
+                until=until,
+                gap_hours=gap,
+                limit=limit,
+            )
+        except ValueError as exc:
+            _fail(str(exc))
+    finally:
+        conn.close()
+
+    if json_output:
+        _emit_json(payload)
+        return
+    _print_timeline(payload)
 
 
 class ExportFormat(StrEnum):
@@ -671,6 +777,7 @@ def demo_cmd(ctx: typer.Context) -> None:
         console.print(
             f'  pamyat --db "{demo_db}" search "ماذا وعد أحمد؟"', markup=False
         )
+        console.print(f'  pamyat --db "{demo_db}" topics', markup=False)
         console.print(f'  pamyat --db "{demo_db}" chats', markup=False)
         console.print(f'  pamyat --db "{demo_db}" stats', markup=False)
     finally:

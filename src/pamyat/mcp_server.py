@@ -24,11 +24,13 @@ from .storage import (
 from .storage import list_chats as query_chats
 from .storage import stats as query_stats
 from .summarize import ollama_client
+from .topics import DEFAULT_GAP_HOURS, DEFAULT_LIMIT, build_timeline
 
 SERVER_INSTRUCTIONS = (
     "Память is a local, private archive of the user's imported WhatsApp, Telegram, "
     "Discord, and Signal chats. Start with list_chats to see what is available, then "
-    "use search_chats to find messages by topic, sender, chat, or date range. "
+    "use search_chats to find messages by topic, sender, chat, or date range, and "
+    "topic_timeline to see how topics in a chat unfold over time. "
     "summarize_chat and extract_tasks use a local Ollama model and may be slow or "
     "unavailable if Ollama is not running. All chat data stays on this device."
 )
@@ -37,6 +39,7 @@ TOOL_NAMES = (
     "search_chats",
     "list_chats",
     "chat_stats",
+    "topic_timeline",
     "summarize_chat",
     "extract_tasks",
 )
@@ -163,6 +166,32 @@ def chat_stats(settings: Settings) -> dict[str, Any]:
     return data
 
 
+def topic_timeline(
+    settings: Settings,
+    *,
+    chat: str | None = None,
+    platform: str | None = None,
+    since: str | None = None,
+    until: str | None = None,
+    gap_hours: float = DEFAULT_GAP_HOURS,
+    limit: int = DEFAULT_LIMIT,
+) -> dict[str, Any]:
+    """Group imported messages into topics; same shape as ``pamyat topics --json``."""
+    conn = connect(settings.db_path)
+    try:
+        return build_timeline(
+            conn,
+            chat_id=_clean(chat),
+            platform=_clean(platform),
+            since=since,
+            until=until,
+            gap_hours=gap_hours,
+            limit=limit,
+        )
+    finally:
+        conn.close()
+
+
 def _format_chat(conn: sqlite3.Connection, chat: str | None, last: int | None) -> list[str]:
     if last is not None and last < 1:
         raise ValueError("last must be at least 1.")
@@ -268,6 +297,39 @@ def build_server(settings: Settings) -> Any:
     def _chat_stats() -> dict[str, Any]:
         """Show database statistics: message, chat, and embedding counts."""
         return run_tool(chat_stats, settings)
+
+    @server.tool(name="topic_timeline")
+    def _topic_timeline(
+        chat: str | None = None,
+        platform: str | None = None,
+        since: str | None = None,
+        until: str | None = None,
+        gap_hours: float = DEFAULT_GAP_HOURS,
+        limit: int = DEFAULT_LIMIT,
+    ) -> dict[str, Any]:
+        """Group messages into a chronological topic timeline with keywords and participants.
+
+        Each topic is a burst of messages in one chat separated by more than
+        gap_hours of quiet. No model or network is needed.
+
+        Args:
+            chat: Only use messages from this chat name, as shown by list_chats.
+            platform: Only use messages from whatsapp, telegram, discord, or signal.
+            since: Inclusive start date in YYYY-MM-DD format.
+            until: Inclusive end date in YYYY-MM-DD format.
+            gap_hours: Quiet hours between messages before a new topic starts (default 6).
+            limit: Maximum number of recent topics to return, from 1 to 200.
+        """
+        return run_tool(
+            topic_timeline,
+            settings,
+            chat=chat,
+            platform=platform,
+            since=since,
+            until=until,
+            gap_hours=gap_hours,
+            limit=limit,
+        )
 
     @server.tool(name="summarize_chat")
     def _summarize_chat(
