@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.6.2 - 2026-12-27
+
+- `pamyat --version` now reports the installed version. The 0.6.1 wheel reported `0.6.0` because `__version__` was not bumped with `pyproject.toml`.
+- No other changes.
+
 ## 0.6.1 - 2026-12-27
 
 - First release on PyPI. `pip install pamyat` now works, and the README install section points to it.
