@@ -71,6 +71,16 @@ Use `--sender` with the full name as search results show it:
 pamyat search "موعد السفر" --sender "أحمد"
 ```
 
+### Can I export a chat to CSV?
+
+Yes. Use `--format csv` with `pamyat export`, and `--output` / `-o` to write a file:
+
+```bash
+pamyat export --chat "Team" --format csv -o team.csv
+```
+
+The file has `timestamp,sender,text` columns in chronological order, with standard CSV quoting.
+
 ### Do I need Ollama?
 
 Only for `pamyat summarize` and `pamyat tasks`. Import and search work without it.

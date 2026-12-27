@@ -14,7 +14,7 @@
 **Память** (Russian for "memory") is a fully local command-line tool. It imports chat exports from WhatsApp, Telegram, Discord, and Signal, builds a hybrid index (keywords + semantic) inside one SQLite file, and answers your questions in natural language. No account, no API, no keys, and no connection outside your device.
 
 ```bash
-pip install https://github.com/dide0x0/pamyat/releases/latest/download/pamyat-0.3.0-py3-none-any.whl
+pip install https://github.com/dide0x0/pamyat/releases/latest/download/pamyat-0.4.0-py3-none-any.whl
 pamyat demo
 ```
 
@@ -55,10 +55,10 @@ The package is on the GitHub releases page. Install the latest wheel:
 
 ```bash
 # Core (light)
-pip install https://github.com/dide0x0/pamyat/releases/latest/download/pamyat-0.3.0-py3-none-any.whl
+pip install https://github.com/dide0x0/pamyat/releases/latest/download/pamyat-0.4.0-py3-none-any.whl
 
 # Real semantic search + sqlite-vec
-pip install "pamyat[semantic] @ https://github.com/dide0x0/pamyat/releases/latest/download/pamyat-0.3.0-py3-none-any.whl"
+pip install "pamyat[semantic] @ https://github.com/dide0x0/pamyat/releases/latest/download/pamyat-0.4.0-py3-none-any.whl"
 ```
 
 Or install straight from source:
@@ -288,6 +288,7 @@ pamyat/
 - [x] `demo` and `doctor` commands and tests
 - [x] Arabic dialect and spelling variants in keyword search
 - [x] Search date filters and structured Arabic summary sections
+- [x] Sender filter and CSV export
 - [ ] Topic timeline
 - [ ] Arabic OCR for screenshots (optional)
 - [ ] Tauri v2 desktop interface
@@ -310,6 +311,8 @@ Thanks to everyone who has contributed:
 - [@k9ddo](https://github.com/k9ddo) — export `--output` and `--platform` options, the Discord and Signal importers, Arabic dialect search, and `search --since`/`--until` date filters
 - [@iam-shivanshu](https://github.com/iam-shivanshu) — fixed-section Arabic summary prompt
 - [@Song-d-s](https://github.com/Song-d-s) — importer edge-case tests
+- [@Kartikey22196](https://github.com/Kartikey22196) — `search --sender` filter and SQL-side search filtering
+- [@moaedsamer](https://github.com/moaedsamer) — CSV export for `pamyat export`
 
 ## License
 

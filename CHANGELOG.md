@@ -1,8 +1,12 @@
 # Changelog
 
-## Unreleased
+## 0.4.0 - 2026-12-27
 
-- `pamyat search --sender NAME` returns only messages from that sender. The name must match exactly. It works in all modes and with the other filters (#21).
+- `pamyat search --sender NAME` returns only messages from that sender (exact match) in hybrid, fts, and semantic modes, and combines with `--chat`, `--since`/`--until`, `--limit`, and `--json` (#21, thanks @Kartikey22196).
+- `pamyat export` accepts `--format csv` to write one chat as CSV (`timestamp,sender,text`) to stdout or a file, with standard quoting for commas, quotes, and newlines (#22, thanks @moaedsamer).
+- Keyword search now applies `--chat`, `--sender`, and date filters in SQL before the limit, so a quiet sender in a busy chat is no longer missed.
+- README, FAQ, architecture notes, and the contributor guide updated for `--sender` and CSV export.
+- README install links now point to the 0.4.0 wheel.
 
 ## 0.3.0 - 2026-12-26
 
