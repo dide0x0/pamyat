@@ -7,7 +7,7 @@ Security problems matter a lot here.
 
 | Version | Supported |
 |---|---|
-| 0.1.x | Yes |
+| 0.6.x | Yes |
 
 ## Reporting a problem
 

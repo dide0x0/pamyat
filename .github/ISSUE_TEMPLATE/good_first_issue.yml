@@ -1,0 +1,51 @@
+name: Good first issue
+description: A small, well-scoped task for a first-time contributor
+title: "[Good first issue] "
+labels: ["good first issue"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Small task with a clear finish line. Read
+        [CONTRIBUTING.md](https://github.com/dide0x0/pamyat/blob/main/CONTRIBUTING.md)
+        first. Ask here if anything is unclear — questions are welcome.
+  - type: textarea
+    id: goal
+    attributes:
+      label: What should be done
+      description: One or two sentences. Link the file or command that needs to change.
+      placeholder: Add a Windows job to the CI workflow so pytest runs on Windows too.
+    validations:
+      required: true
+  - type: textarea
+    id: done
+    attributes:
+      label: How we know it is done
+      description: The test, command, or output that proves it works.
+      placeholder: |
+        - The new CI job is green.
+        - No existing test changes behavior.
+    validations:
+      required: true
+  - type: textarea
+    id: hints
+    attributes:
+      label: Hints
+      description: Files to start from, similar code, or a first step.
+    validations:
+      required: false
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - Importers
+        - Search
+        - Index and embeddings
+        - CLI
+        - MCP server
+        - Docs
+        - CI and packaging
+        - Tests
+    validations:
+      required: true

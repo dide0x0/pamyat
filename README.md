@@ -5,6 +5,8 @@
 [![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-3776ab.svg)](pyproject.toml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
+[العربية](README.ar.md) · **English**
+
 ![Память — search your WhatsApp, Telegram, Discord, and Signal chats locally](docs/assets/banner.svg)
 
 > **Search years of WhatsApp, Telegram, Discord, and Signal chats in natural language — without your data leaving your device.**
