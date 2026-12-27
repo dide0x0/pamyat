@@ -18,6 +18,7 @@ from pamyat.mcp_server import (
     list_chats,
     search_messages,
     summarize_chat,
+    topic_timeline,
 )
 from pamyat.storage import connect
 from pamyat.summarize import ollama_client
@@ -113,6 +114,54 @@ def test_mcp_list_chats_and_stats(settings):
     assert data["embedded"] == 3
     assert isinstance(data["sqlite_vec"], bool)
     assert data["db"] == str(settings.db_path)
+
+
+def test_mcp_topic_timeline_shape_filters_and_validation(settings):
+    payload = topic_timeline(settings)
+    assert payload["total"] == 3
+    assert [topic["start"][:10] for topic in payload["topics"]] == [
+        "2024-05-01",
+        "2024-05-10",
+        "2024-05-20",
+    ]
+    first = payload["topics"][0]
+    assert set(first) == {
+        "platform",
+        "chat_id",
+        "start",
+        "end",
+        "messages",
+        "participants",
+        "keywords",
+        "first_sender",
+        "first_message",
+    }
+    assert first["platform"] == "whatsapp"
+    assert first["chat_id"] == "Team"
+    assert first["messages"] == 1
+    assert first["participants"] == ["Ahmed"]
+    assert first["first_message"] == "travel early"
+
+    filtered = topic_timeline(
+        settings, chat=" Team ", since="2024-05-10", until="2024-05-20"
+    )
+    assert filtered["total"] == 2
+    assert [topic["first_message"] for topic in filtered["topics"]] == [
+        "travel middle",
+        "travel late",
+    ]
+    assert topic_timeline(settings, chat="Missing") == {"topics": [], "total": 0}
+
+    with pytest.raises(ValueError, match="Invalid --since"):
+        topic_timeline(settings, since="2024-99-99")
+    with pytest.raises(ValueError, match="must not be after"):
+        topic_timeline(settings, since="2024-05-20", until="2024-05-01")
+    with pytest.raises(ValueError, match="Unknown platform"):
+        topic_timeline(settings, platform="sms")
+    with pytest.raises(ValueError, match="gap"):
+        topic_timeline(settings, gap_hours=0)
+    with pytest.raises(ValueError, match="limit"):
+        topic_timeline(settings, limit=201)
 
 
 def test_mcp_summarize_and_extract_tasks(settings, monkeypatch):
@@ -247,6 +296,12 @@ def test_mcp_stdio_server_end_to_end(settings):
                 chats = await session.call_tool("list_chats", {})
                 assert not _is_error(chats)
                 assert json.loads(chats.content[0].text)["chats"][0]["chat_id"] == "Team"
+
+                timeline = await session.call_tool("topic_timeline", {"chat": "Team"})
+                assert not _is_error(timeline)
+                timeline_payload = json.loads(timeline.content[0].text)
+                assert timeline_payload["total"] == 3
+                assert timeline_payload["topics"][0]["first_message"] == "travel early"
 
                 bad = await session.call_tool(
                     "search_chats", {"query": "travel", "since": "2024-99-99"}

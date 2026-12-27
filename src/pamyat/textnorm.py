@@ -48,12 +48,16 @@ def clean_invisible(text: str) -> str:
     return text.translate(_INVISIBLE)
 
 
-def normalize_arabic(text: str) -> str:
-    """Normalize Arabic spelling variants and drop diacritics."""
+def surface_form(text: str) -> str:
+    """Remove invisible marks and diacritics while keeping the original spelling."""
     text = clean_invisible(text)
     text = unicodedata.normalize("NFKC", text)
-    text = _DIACRITICS_RE.sub("", text)
-    return text.translate(_ALEF).lower()
+    return _DIACRITICS_RE.sub("", text)
+
+
+def normalize_arabic(text: str) -> str:
+    """Normalize Arabic spelling variants and drop diacritics."""
+    return surface_form(text).translate(_ALEF).lower()
 
 
 def normalize_for_search(text: str) -> str:
@@ -65,3 +69,8 @@ def tokenize(text: str) -> list[str]:
     """Split normalized text into Unicode word tokens."""
     normalized = normalize_arabic(text)
     return [token for token in _TOKEN_RE.findall(normalized) if token]
+
+
+def surface_tokens(text: str) -> list[str]:
+    """Split text into readable lowercase words without diacritics or invisible marks."""
+    return _TOKEN_RE.findall(surface_form(text).lower())

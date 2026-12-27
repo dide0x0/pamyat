@@ -65,6 +65,7 @@ def test_cli_demo(tmp_path, monkeypatch):
     assert result.exit_code == 0, result.output
     assert (tmp_path / "pamyat-demo.db").exists()
     assert "موعد السفر" in result.output
+    assert "topics" in result.output
 
 
 def test_cli_export_one_chat(tmp_path):
@@ -447,3 +448,138 @@ def test_cli_search_sender(tmp_path, monkeypatch):
     none = runner.invoke(app, [*args, "search", "travel", "--sender", "Omar"])
     assert none.exit_code == 0, none.output
     assert "No results." in none.output
+
+
+def test_cli_topics_json_and_human_output(tmp_path):
+    chat = tmp_path / "chat.txt"
+    chat.write_text(
+        "15/01/2024, 09:12 - أحمد: متى موعد السفر؟\n"
+        "15/01/2024, 09:15 - سارة: موعد السفر يوم الخميس\n"
+        "15/01/2024, 18:40 - أحمد: [bold]بخصوص المشروع[/bold] جاهز التقرير\n",
+        encoding="utf-8",
+    )
+    db = tmp_path / "p.db"
+    imported = runner.invoke(app, ["--db", str(db), "import", str(chat), "--chat", "رحلة العمل"])
+    assert imported.exit_code == 0, imported.output
+
+    json_res = runner.invoke(app, ["--db", str(db), "topics", "--json"])
+    assert json_res.exit_code == 0, json_res.output
+    payload = json.loads(json_res.stdout)
+    assert payload["total"] == 2
+    first, second = payload["topics"]
+    assert first["platform"] == "whatsapp"
+    assert first["chat_id"] == "رحلة العمل"
+    assert first["start"] == "2024-01-15T09:12:00"
+    assert first["end"] == "2024-01-15T09:15:00"
+    assert first["messages"] == 2
+    assert first["participants"] == ["أحمد", "سارة"]
+    assert first["keywords"][:2] == ["موعد", "السفر"]
+    assert first["first_sender"] == "أحمد"
+    assert first["first_message"] == "متى موعد السفر؟"
+    assert second["messages"] == 1
+    assert second["start"] == "2024-01-15T18:40:00"
+    assert second["first_message"] == "[bold]بخصوص المشروع[/bold] جاهز التقرير"
+
+    human = runner.invoke(app, ["--db", str(db), "topics"])
+    assert human.exit_code == 0, human.output
+    assert "Timeline: 2 topics" in human.output
+    assert "2024-01-15 09:12–09:15" in human.output
+    assert "whatsapp / رحلة العمل · 2 messages" in human.output
+    assert "Participants: أحمد, سارة" in human.output
+    assert "Keywords: موعد, السفر" in human.output
+    assert "First: أحمد: متى موعد السفر؟" in human.output
+    assert "[bold]بخصوص المشروع[/bold] جاهز التقرير" in human.output
+
+
+def test_cli_topics_options_and_empty_result(tmp_path):
+    chat = tmp_path / "chat.txt"
+    chat.write_text(
+        "01/05/2024, 09:00 - Ahmed: alpha launch plan\n"
+        "01/05/2024, 09:10 - Sara: alpha launch review\n"
+        "10/05/2024, 09:00 - Ahmed: budget report ready\n",
+        encoding="utf-8",
+    )
+    other = tmp_path / "other.json"
+    other.write_text(
+        json.dumps(
+            {
+                "messages": [
+                    {
+                        "from": "Omar",
+                        "date": "2024-05-05T09:00:00",
+                        "text": "telegram budget report",
+                    }
+                ]
+            }
+        ),
+        encoding="utf-8",
+    )
+    args = ["--db", str(tmp_path / "p.db")]
+    assert runner.invoke(app, [*args, "import", str(chat), "--chat", "Team"]).exit_code == 0
+    assert runner.invoke(app, [*args, "import", str(other), "--chat", "Team"]).exit_code == 0
+
+    platform_res = runner.invoke(
+        app, [*args, "topics", "--chat", "Team", "--platform", "telegram", "--json"]
+    )
+    assert platform_res.exit_code == 0, platform_res.output
+    assert json.loads(platform_res.stdout)["total"] == 1
+
+    ranged = runner.invoke(
+        app,
+        [
+            *args, "topics",
+            "--chat", "Team", "--platform", "whatsapp",
+            "--since", "2024-05-01", "--until", "2024-05-01", "--json",
+        ],
+    )
+    assert ranged.exit_code == 0, ranged.output
+    ranged_payload = json.loads(ranged.stdout)
+    assert ranged_payload["total"] == 1
+    assert ranged_payload["topics"][0]["messages"] == 2
+
+    tight = runner.invoke(
+        app, [*args, "topics", "--chat", "Team", "--gap", "0.1", "--json"]
+    )
+    assert tight.exit_code == 0, tight.output
+    assert json.loads(tight.stdout)["total"] == 4
+
+    limited = runner.invoke(app, [*args, "topics", "--limit", "2", "--json"])
+    assert limited.exit_code == 0, limited.output
+    limited_payload = json.loads(limited.stdout)
+    assert limited_payload["total"] == 3
+    assert [topic["start"][:10] for topic in limited_payload["topics"]] == [
+        "2024-05-05",
+        "2024-05-10",
+    ]
+
+    truncated = runner.invoke(app, [*args, "topics", "--limit", "2"])
+    assert truncated.exit_code == 0, truncated.output
+    assert "Timeline: 3 topics (showing the latest 2)" in truncated.output
+
+    empty = runner.invoke(app, [*args, "topics", "--chat", "Missing"])
+    assert empty.exit_code == 0, empty.output
+    assert "No topics found." in empty.output
+
+    empty_json = runner.invoke(app, [*args, "topics", "--chat", "Missing", "--json"])
+    assert empty_json.exit_code == 0, empty_json.output
+    assert json.loads(empty_json.stdout) == {"topics": [], "total": 0}
+
+
+def test_cli_topics_validation_errors(tmp_path):
+    args = ["--db", str(tmp_path / "p.db")]
+    cases = (
+        (["--since", "2024-99-99"], "Invalid --since"),
+        (["--until", "not-a-date"], "Invalid --until"),
+        (["--since", "2024-05-20", "--until", "2024-05-01"], "must not be after"),
+        (["--gap", "0"], "gap must be greater than 0"),
+        (["--gap", "-2"], "gap must be greater than 0"),
+        (["--platform", "sms"], "Unknown platform"),
+    )
+    for options, message in cases:
+        result = runner.invoke(app, [*args, "topics", *options])
+        assert result.exit_code == 1, (options, result.output)
+        assert message in result.output
+        assert "Traceback" not in result.output
+
+    too_many = runner.invoke(app, [*args, "topics", "--limit", "0"])
+    assert too_many.exit_code != 0
