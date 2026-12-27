@@ -25,10 +25,12 @@ and the one-time embedding model download.
   `doctor`, `demo`, `mcp`.
 - CI runs the tests on Linux with Python 3.11, 3.12, 3.13, plus a job with the
   `mcp` extra. Both jobs are required by habit, not enforced by a branch rule.
-- Releases: tag `vX.Y.Z`, notes in `CHANGELOG.md`, wheel and sdist attached by hand
-  so far. `.github/workflows/publish.yml` builds and uploads to PyPI once the
-  Trusted Publisher is registered (see below).
-- Known gaps: Arabic OCR for screenshots, a desktop interface, and a PyPI release.
+- Releases: tag `vX.Y.Z`, notes in `CHANGELOG.md`, then publish a GitHub release.
+  `.github/workflows/publish.yml` builds and uploads to PyPI through the Trusted
+  Publisher registered for `pamyat` (owner `dide0x0`, repo `pamyat`, workflow
+  `publish.yml`, environment `pypi`). No token is stored. 0.6.1 was the first
+  release published this way.
+- Known gaps: Arabic OCR for screenshots and a desktop interface.
 
 ## Making a release
 
@@ -37,8 +39,10 @@ and the one-time embedding model download.
 2. Add a `CHANGELOG.md` section with the date and the user-visible changes.
 3. Run `pytest` and `ruff check .` locally.
 4. Commit, tag `vX.Y.Z`, push the tag, then publish a GitHub release from it.
-5. If PyPI publishing is enabled, the release triggers `publish.yml`; otherwise
-   attach the wheel and sdist from `python -m build` to the release by hand.
+5. The release triggers `publish.yml`, which uploads to PyPI. Confirm the
+   `publish` job went green and that the version shows on pypi.org/project/pamyat/.
+   Only if the publisher is missing, fall back to `python -m build` and attach the
+   wheel and sdist to the release by hand.
 
 ## Where the credentials live
 
@@ -79,8 +83,7 @@ step 2, it does not depend on one account at all.
 
 ## Open work, in the order I would do it
 
-1. PyPI release, so `pip install pamyat` works.
-2. A Windows CI job: the importers are tested for CRLF and path handling by hand
+1. A Windows CI job: the importers are tested for CRLF and path handling by hand
    right now.
 3. Arabic OCR for screenshots, if the model story becomes simple enough.
 4. A small desktop shell, only if it does not add a second source of truth.

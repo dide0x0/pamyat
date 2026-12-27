@@ -107,7 +107,7 @@ If no messages fall inside the range, the command exits with an error before wri
 Yes, through MCP. Install the extra and start the stdio server:
 
 ```bash
-pip install "pamyat[mcp] @ https://github.com/dide0x0/pamyat/releases/latest/download/pamyat-0.6.0-py3-none-any.whl"
+pip install "pamyat[mcp]"
 pamyat mcp
 ```
 

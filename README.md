@@ -14,7 +14,7 @@
 **Память** (Russian for "memory") is a fully local command-line tool. It imports chat exports from WhatsApp, Telegram, Discord, and Signal, builds a hybrid index (keywords + semantic) inside one SQLite file, and answers your questions in natural language. Use it from the terminal, or connect local agents through the built-in MCP server. No account, no API, no keys, and no connection outside your device.
 
 ```bash
-pip install https://github.com/dide0x0/pamyat/releases/latest/download/pamyat-0.6.0-py3-none-any.whl
+pip install pamyat
 pamyat demo
 ```
 
@@ -53,14 +53,14 @@ pamyat demo
 
 ### 1. Install
 
-The package is on the GitHub releases page. Install the latest wheel:
+Install from PyPI:
 
 ```bash
 # Core (light)
-pip install https://github.com/dide0x0/pamyat/releases/latest/download/pamyat-0.6.0-py3-none-any.whl
+pip install pamyat
 
 # Real semantic search + sqlite-vec
-pip install "pamyat[semantic] @ https://github.com/dide0x0/pamyat/releases/latest/download/pamyat-0.6.0-py3-none-any.whl"
+pip install "pamyat[semantic]"
 ```
 
 Or install straight from source:
@@ -70,7 +70,7 @@ git clone https://github.com/dide0x0/pamyat.git
 pip install "./pamyat[semantic]"
 ```
 
-Requires Python 3.11 or newer. The core depends only on `typer`, `rich`, and `httpx`. A PyPI release is planned; once it is out, `pip install pamyat` will be enough.
+Requires Python 3.11 or newer. The core depends only on `typer`, `rich`, and `httpx`. Install the optional extras only if you need them, for example `pamyat[semantic]` for embeddings.
 
 ### 2. Try it in 30 seconds
 
@@ -159,7 +159,7 @@ Example `tasks` output:
 `pamyat mcp` runs a local [Model Context Protocol](https://modelcontextprotocol.io) server over stdio so MCP clients such as Claude Desktop, Cursor, or other local agents can search your chats and ask for summaries:
 
 ```bash
-pip install "pamyat[mcp] @ https://github.com/dide0x0/pamyat/releases/latest/download/pamyat-0.6.0-py3-none-any.whl"
+pip install "pamyat[mcp]"
 pamyat mcp
 ```
 
