@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.6.0 - 2026-12-27
+
+- New `pamyat topics` command: builds a local topic timeline by splitting each chat into bursts of messages separated by more than `--gap` quiet hours (default 6). Every topic shows its time range, message count, participants, top keywords, first sender, and first message.
+- `pamyat topics` accepts `--chat`, `--platform`, `--since`/`--until`, `--gap`, `--limit` (latest topics, default 20), and `--json`, with the same date validation as search and export. It needs no embeddings, Ollama, or network.
+- New MCP tool `topic_timeline` returns the same payload as `pamyat topics --json`, with `chat`, `platform`, `since`, `until`, `gap_hours`, and `limit` arguments.
+- Keywords merge Arabic spelling variants and common prefixes (`ال`, `وال`, `بال`, `لل`, and leading `و`/`ف`), skip Arabic and English stop words, fillers, and laughter, and show the most common readable spelling.
+- `pamyat demo` suggests `topics` as a next command; README, FAQ, architecture notes, privacy notes, and contributor guide updated.
+
 ## 0.5.1 - 2026-12-27
 
 - Removed the external project website link from the README. The project lives on GitHub only.

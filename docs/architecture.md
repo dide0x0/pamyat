@@ -12,6 +12,7 @@ CLI (Typer) + MCP server (mcp_server.py, stdio)
    ├── import  → importers/ → storage.insert_message → messages + messages_fts
    ├── embed   → index/embedder → index/indexer → message_vectors (+ vec_messages)
    ├── search  → search/fts + search/vector → search/hybrid (RRF)
+   ├── topics  → topics.py → per-chat quiet-gap bursts → keywords/participants
    ├── summarize/tasks → summarize/ollama_client → localhost Ollama
    ├── export  → storage.iter_messages → platform + date filters → md/json/csv
    └── demo/doctor/chats/stats → storage
@@ -67,6 +68,16 @@ RRF needs no normalization of BM25 scores or distances, so it works with any bac
 
 When you pass `--chat`, `--sender`, `--since`, or `--until`, both lists are filtered before fusion. The keyword query filters in SQL. Date bounds are inclusive, comparing the `YYYY-MM-DD` prefix of the stored ISO timestamp, and are parsed by the shared `normalize_date_range` helper that `search`, `export`, and the MCP `search_chats` tool all use. Filtered `vec0` queries over-fetch candidates so the top `k` results still have enough headroom after filtering.
 
+## Topic timeline
+
+`pamyat topics` (and the MCP `topic_timeline` tool) builds a read-only timeline from `messages`; nothing new is stored and no model or network is used.
+
+1. Rows are filtered in SQL by `--chat`, `--platform`, and the inclusive `--since` / `--until` bounds, then grouped per `(platform, chat_id)` in chronological order.
+2. Within each chat, consecutive messages stay in the same topic while the quiet gap between them is at most `--gap` hours (default 6). A larger gap starts a new topic, so topics never mix chats.
+3. Each topic records its start/end timestamps, message count, participants (most frequent senders first), first sender, first message, and up to five keywords ranked by how many messages contain them.
+4. Keywords are normalized with the shared Arabic rules (alef/yaa/taa marbuta variants and diacritics), then grouped across common prefixes (`ال`, `وال`, `فال`, `بال`, `كال`, `لل`, and leading `و`/`ف` when the rest is long enough) so `السفر` and `سفر` count as one keyword. The most frequent readable spelling is shown. Arabic and English stop words, fillers, pure numbers, laughs, and repeated-character tokens are skipped.
+5. Topics from all selected chats are merged in chronological order. `--limit` keeps the latest topics (default 20, max 200), while `total` still reports how many were found.
+
 ## Embeddings
 
 - **Default semantic:** `fastembed` with `intfloat/multilingual-e5-small` (384 dimensions). It supports Arabic and multiple languages.
@@ -101,13 +112,13 @@ to `POST /api/generate`. The summary prompt asks for fixed Arabic sections in or
 | `search_chats` | `search/service.run_search` | Keyword, semantic, or hybrid search with the same `chat`, `sender`, `since`, `until`, and `limit` filters; returns the same shape as `pamyat search --json` |
 | `list_chats` | `storage.list_chats` | Chats with platform, message count, and first/last timestamps |
 | `chat_stats` | `storage.stats` | Database statistics and whether `sqlite-vec` is active |
+| `topic_timeline` | `topics.build_timeline` | Per-chat topic bursts with keywords and participants; same filters plus `gap_hours` and `limit`, returning the same shape as `pamyat topics --json` |
 | `summarize_chat` | `summarize/ollama_client` | Fixed-section Arabic summary through local Ollama |
 | `extract_tasks` | `summarize/ollama_client` | Commitments as `who` / `what` / `when` tasks through local Ollama |
 
-The embedding model is loaded once per server process and reused across searches. Validation errors and local Ollama failures come back as MCP tool errors with a readable message instead of crashing the server. No chat data leaves the device; only the loopback Ollama URL is contacted, and only when a summary or task tool is called.
+The embedding model is loaded once per server process and reused across searches; `topic_timeline` needs no model at all. Validation errors and local Ollama failures come back as MCP tool errors with a readable message instead of crashing the server. No chat data leaves the device; only the loopback Ollama URL is contacted, and only when a summary or task tool is called.
 
 ## Growth direction
 
 - Desktop interface: Tauri v2 + `tauri-plugin-sql` reads the same SQLite file.
-- Topic timeline: group messages into topics over time.
 - OCR: an optional stage before import that generates text from images.

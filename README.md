@@ -12,7 +12,7 @@
 **Память** (Russian for "memory") is a fully local command-line tool. It imports chat exports from WhatsApp, Telegram, Discord, and Signal, builds a hybrid index (keywords + semantic) inside one SQLite file, and answers your questions in natural language. Use it from the terminal, or connect local agents through the built-in MCP server. No account, no API, no keys, and no connection outside your device.
 
 ```bash
-pip install https://github.com/dide0x0/pamyat/releases/latest/download/pamyat-0.5.1-py3-none-any.whl
+pip install https://github.com/dide0x0/pamyat/releases/latest/download/pamyat-0.6.0-py3-none-any.whl
 pamyat demo
 ```
 
@@ -37,6 +37,7 @@ pamyat demo
 |---|---|
 | Flexible import | WhatsApp `.txt` (Android and iOS, Arabic/English, multi-line messages), Telegram `.json`, Discord (DiscordChatExporter JSON), and Signal Desktop `.txt` |
 | Hybrid search | FTS5 (BM25) + vectors (`sqlite-vec` or a portable fallback) + RRF fusion; optional `--since` / `--until` date range and `--sender` in every mode |
+| Topic timeline | `pamyat topics` splits each chat into bursts separated by quiet gaps and labels every topic with keywords, participants, message count, and its first message; optional `--chat`, `--platform`, `--since` / `--until`, `--gap`, and `--limit` |
 | Natural language search | "موعد السفر" or "وعود أحمد" with context, date, and sender |
 | Arabic dialects | Keyword search expands common dialect words and phrases ("ابغى" → "أريد", "شلون" → "كيف", "وين" → "أين", "شو" → "ماذا") |
 | Arabic summaries | Through local Ollama (`granite3.2:8b`) with fixed, skimmable Arabic sections |
@@ -54,10 +55,10 @@ The package is on the GitHub releases page. Install the latest wheel:
 
 ```bash
 # Core (light)
-pip install https://github.com/dide0x0/pamyat/releases/latest/download/pamyat-0.5.1-py3-none-any.whl
+pip install https://github.com/dide0x0/pamyat/releases/latest/download/pamyat-0.6.0-py3-none-any.whl
 
 # Real semantic search + sqlite-vec
-pip install "pamyat[semantic] @ https://github.com/dide0x0/pamyat/releases/latest/download/pamyat-0.5.1-py3-none-any.whl"
+pip install "pamyat[semantic] @ https://github.com/dide0x0/pamyat/releases/latest/download/pamyat-0.6.0-py3-none-any.whl"
 ```
 
 Or install straight from source:
@@ -119,7 +120,17 @@ pamyat search "التقرير" --json
 
 `--since` and `--until` take `YYYY-MM-DD`, include both boundary days, and work with `--mode`, `--chat`, `--limit`, and `--json`. `--sender` takes the full name as search results show it, and works with all of these. The same date bounds work with `pamyat export`, for example `pamyat export --chat "Team" --since 2024-05-01 --until 2024-05-31 --format csv`.
 
-### 6. Summarize and extract commitments (optional, through Ollama)
+### 6. See topics over time
+
+```bash
+pamyat topics
+pamyat topics --chat "رحلة العمل" --gap 12
+pamyat topics --since 2024-05-01 --until 2024-05-31 --json
+```
+
+`pamyat topics` groups each chat into topics: bursts of messages separated by more than `--gap` quiet hours (default 6). Every topic shows its time span, participants, top keywords, and first message. Use `--limit` to keep the latest topics (default 20), and `--platform` with `--chat`, `--since`, and `--until` to narrow the timeline. It runs fully offline, with no model or Ollama.
+
+### 7. Summarize and extract commitments (optional, through Ollama)
 
 ```bash
 # Install Ollama from https://ollama.com, then:
@@ -141,12 +152,12 @@ Example `tasks` output:
 ]
 ```
 
-### 7. Use from local agents (optional, MCP)
+### 8. Use from local agents (optional, MCP)
 
 `pamyat mcp` runs a local [Model Context Protocol](https://modelcontextprotocol.io) server over stdio so MCP clients such as Claude Desktop, Cursor, or other local agents can search your chats and ask for summaries:
 
 ```bash
-pip install "pamyat[mcp] @ https://github.com/dide0x0/pamyat/releases/latest/download/pamyat-0.5.1-py3-none-any.whl"
+pip install "pamyat[mcp] @ https://github.com/dide0x0/pamyat/releases/latest/download/pamyat-0.6.0-py3-none-any.whl"
 pamyat mcp
 ```
 
@@ -163,7 +174,7 @@ Example client configuration (if you do not use the default database, put `"--db
 }
 ```
 
-The server exposes `search_chats`, `list_chats`, `chat_stats`, `summarize_chat`, and `extract_tasks`. Search runs locally like the rest of the CLI; summaries and tasks still go only to local Ollama.
+The server exposes `search_chats`, `list_chats`, `chat_stats`, `topic_timeline`, `summarize_chat`, and `extract_tasks`. Search and topics run locally like the rest of the CLI; summaries and tasks still go only to local Ollama.
 
 ## Commands
 
@@ -173,13 +184,14 @@ The server exposes `search_chats`, `list_chats`, `chat_stats`, `summarize_chat`,
 | `pamyat import PATH...` | Import WhatsApp, Telegram, Discord, or Signal files |
 | `pamyat embed [--reset]` | Build or rebuild embeddings |
 | `pamyat search QUERY` | Hybrid/literal/semantic search with `--chat`, `--sender`, `--since`, `--until`, `--limit`, and `--json` |
+| `pamyat topics [--chat NAME] [--platform PLATFORM] [--since YYYY-MM-DD] [--until YYYY-MM-DD] [--gap HOURS] [--limit N] [--json]` | Topic timeline: bursts of messages with keywords, participants, and first message |
 | `pamyat summarize` | Summarize a chat in Arabic |
 | `pamyat tasks` | Extract commitments as JSON |
 | `pamyat chats` | List chats and message counts |
 | `pamyat export --chat "Team" --format md [--platform PLATFORM] [--since YYYY-MM-DD] [--until YYYY-MM-DD] [--output FILE]` | Export one chat to stdout or a file (`md`, `json`, or `csv`) |
 | `pamyat stats` | Database statistics |
 | `pamyat doctor` | Check the local setup and optional parts |
-| `pamyat mcp` | Serve search, chats, summaries, and tasks to local agents over MCP (stdio); needs `pamyat[mcp]` |
+| `pamyat mcp` | Serve search, chats, topics, summaries, and tasks to local agents over MCP (stdio); needs `pamyat[mcp]` |
 | `pamyat --version` | Show the version |
 
 Global option: `--db PATH` to choose the database file (default `~/.pamyat/pamyat.db`).
@@ -230,6 +242,7 @@ More details in [docs/privacy.md](docs/privacy.md).
 3. **Semantic index** stores one vector per message in `sqlite-vec` (`vec0`) with a portable copy in `message_vectors`.
 4. **Hybrid search** merges the FTS5 ranking and the KNN ranking through Reciprocal Rank Fusion: `Σ 1/(60 + rank)`.
 5. **Summaries** send the chat text to local Ollama only, asking for the fixed Arabic sections.
+6. **Topic timeline** splits each chat at quiet gaps and labels each burst with its most common keywords, participants, and first message.
 
 Details in [docs/architecture.md](docs/architecture.md).
 
@@ -285,6 +298,7 @@ pamyat/
 │   ├── models.py           # Message
 │   ├── storage.py          # SQLite + sqlite-vec loading
 │   ├── textnorm.py         # Shared Arabic normalization
+│   ├── topics.py           # Local topic timeline and keywords
 │   ├── data/               # Sample chats
 │   ├── importers/
 │   │   ├── base.py
@@ -316,7 +330,7 @@ pamyat/
 - [x] Search date filters and structured Arabic summary sections
 - [x] Sender filter, CSV export, and export `--since`/`--until` date filters
 - [x] MCP server to use Память from local agents
-- [ ] Topic timeline
+- [x] Topic timeline
 - [ ] Arabic OCR for screenshots (optional)
 - [ ] Tauri v2 desktop interface
 - [ ] PyPI release
