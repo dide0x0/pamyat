@@ -8,13 +8,11 @@
 ![Память — search your WhatsApp, Telegram, Discord, and Signal chats locally](docs/assets/banner.svg)
 
 > **Search years of WhatsApp, Telegram, Discord, and Signal chats in natural language — without your data leaving your device.**
->
-> Website: [pamyat-s3vn8c.freebuff.site](https://pamyat-s3vn8c.freebuff.site)
 
 **Память** (Russian for "memory") is a fully local command-line tool. It imports chat exports from WhatsApp, Telegram, Discord, and Signal, builds a hybrid index (keywords + semantic) inside one SQLite file, and answers your questions in natural language. Use it from the terminal, or connect local agents through the built-in MCP server. No account, no API, no keys, and no connection outside your device.
 
 ```bash
-pip install https://github.com/dide0x0/pamyat/releases/latest/download/pamyat-0.5.0-py3-none-any.whl
+pip install https://github.com/dide0x0/pamyat/releases/latest/download/pamyat-0.5.1-py3-none-any.whl
 pamyat demo
 ```
 
@@ -56,10 +54,10 @@ The package is on the GitHub releases page. Install the latest wheel:
 
 ```bash
 # Core (light)
-pip install https://github.com/dide0x0/pamyat/releases/latest/download/pamyat-0.5.0-py3-none-any.whl
+pip install https://github.com/dide0x0/pamyat/releases/latest/download/pamyat-0.5.1-py3-none-any.whl
 
 # Real semantic search + sqlite-vec
-pip install "pamyat[semantic] @ https://github.com/dide0x0/pamyat/releases/latest/download/pamyat-0.5.0-py3-none-any.whl"
+pip install "pamyat[semantic] @ https://github.com/dide0x0/pamyat/releases/latest/download/pamyat-0.5.1-py3-none-any.whl"
 ```
 
 Or install straight from source:
@@ -148,7 +146,7 @@ Example `tasks` output:
 `pamyat mcp` runs a local [Model Context Protocol](https://modelcontextprotocol.io) server over stdio so MCP clients such as Claude Desktop, Cursor, or other local agents can search your chats and ask for summaries:
 
 ```bash
-pip install "pamyat[mcp] @ https://github.com/dide0x0/pamyat/releases/latest/download/pamyat-0.5.0-py3-none-any.whl"
+pip install "pamyat[mcp] @ https://github.com/dide0x0/pamyat/releases/latest/download/pamyat-0.5.1-py3-none-any.whl"
 pamyat mcp
 ```
 

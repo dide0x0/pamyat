@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.5.1 - 2026-12-27
+
+- Removed the external project website link from the README. The project lives on GitHub only.
+- README and FAQ install links now point to the 0.5.1 wheel.
+
 ## 0.5.0 - 2026-12-27
 
 - New `pamyat mcp` command: a local MCP server over stdio for Claude Desktop, Cursor, and other agents. It exposes `search_chats`, `list_chats`, `chat_stats`, `summarize_chat`, and `extract_tasks` through the optional `pamyat[mcp]` extra.
