@@ -53,6 +53,8 @@ pip install "pamyat[semantic] @ https://github.com/dide0x0/pamyat/releases/lates
 pip install "pamyat[mcp] @ https://github.com/dide0x0/pamyat/releases/latest/download/pamyat-0.6.0-py3-none-any.whl"
 ```
 
+راجع [إعداد MCP](docs/mcp.md) لأمثلة Cursor وClaude Desktop، وموضع `--db` قبل `mcp`.
+
 أو من المصدر:
 
 ```bash

@@ -178,6 +178,8 @@ Example client configuration (if you do not use the default database, put `"--db
 
 The server exposes `search_chats`, `list_chats`, `chat_stats`, `topic_timeline`, `summarize_chat`, and `extract_tasks`. Search and topics run locally like the rest of the CLI; summaries and tasks still go only to local Ollama.
 
+See [MCP setup](docs/mcp.md) for Cursor and Claude Desktop configuration, including `--db` before `mcp`, the tool arguments, and the missing-extra error.
+
 ## Commands
 
 | Command | Purpose |
