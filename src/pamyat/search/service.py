@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import sqlite3
 from dataclasses import dataclass, field
+from datetime import date
+from typing import Any
 
 from ..index.embedder import Embedder
 from ..storage import fetch_messages
@@ -11,6 +13,27 @@ from . import fts, vector
 from .hybrid import rrf
 
 MODES = ("hybrid", "fts", "semantic")
+
+
+def normalize_date(value: str | None, flag: str) -> str | None:
+    """Validate a YYYY-MM-DD bound and return it in canonical form."""
+    if value is None:
+        return None
+    try:
+        return date.fromisoformat(value).isoformat()
+    except ValueError:
+        raise ValueError(f"Invalid {flag} date: {value!r}. Expected YYYY-MM-DD.") from None
+
+
+def normalize_date_range(
+    since: str | None, until: str | None
+) -> tuple[str | None, str | None]:
+    """Validate search date bounds and make sure they are in order."""
+    since = normalize_date(since, "--since")
+    until = normalize_date(until, "--until")
+    if since and until and since > until:
+        raise ValueError(f"--since ({since}) must not be after --until ({until}).")
+    return since, until
 
 
 @dataclass(slots=True)
@@ -24,6 +47,21 @@ class SearchHit:
 class SearchResults:
     hits: list[SearchHit] = field(default_factory=list)
     warning: str | None = None
+
+
+def hit_to_dict(hit: SearchHit) -> dict[str, Any]:
+    """Serialize a search hit for ``--json`` output and MCP tools."""
+    message = hit.message
+    return {
+        "id": message["id"],
+        "rank": hit.rank,
+        "score": round(hit.score, 6),
+        "platform": message["platform"],
+        "chat_id": message["chat_id"],
+        "sender": message["sender"],
+        "timestamp": message["timestamp"],
+        "text": message["text"],
+    }
 
 
 def _vector_warning(conn: sqlite3.Connection, embedder: Embedder) -> str | None:
@@ -69,8 +107,7 @@ def run_search(
         raise ValueError(
             f"Unknown search mode: {mode!r}. Choose one of: {', '.join(MODES)}"
         )
-    if since and until and since > until:
-        raise ValueError(f"--since ({since}) must not be after --until ({until}).")
+    since, until = normalize_date_range(since, until)
     candidate_limit = max(k * 5, 50)
 
     fts_ids: list[int] = []
