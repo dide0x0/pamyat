@@ -38,7 +38,7 @@ pamyat demo
 | Feature | Description |
 |---|---|
 | Flexible import | WhatsApp `.txt` (Android and iOS, Arabic/English, multi-line messages), Telegram `.json`, Discord (DiscordChatExporter JSON), and Signal Desktop `.txt` |
-| Hybrid search | FTS5 (BM25) + vectors (`sqlite-vec` or a portable fallback) + RRF fusion; optional `--since` / `--until` date range in every mode |
+| Hybrid search | FTS5 (BM25) + vectors (`sqlite-vec` or a portable fallback) + RRF fusion; optional `--since` / `--until` date range and `--sender` in every mode |
 | Natural language search | "موعد السفر" or "وعود أحمد" with context, date, and sender |
 | Arabic dialects | Keyword search expands common dialect words and phrases ("ابغى" → "أريد", "شلون" → "كيف", "وين" → "أين", "شو" → "ماذا") |
 | Arabic summaries | Through local Ollama (`granite3.2:8b`) with fixed, skimmable Arabic sections |
@@ -114,10 +114,11 @@ pamyat search "متى اتفقنا على موعد السفر؟"
 pamyat search "وعود أحمد" --chat "العمل" --limit 5
 pamyat search "خطة التسويق" --mode semantic
 pamyat search "تقرير المشروع" --since 2024-05-01 --until 2024-05-31
+pamyat search "موعد السفر" --sender "أحمد"
 pamyat search "التقرير" --json
 ```
 
-`--since` and `--until` take `YYYY-MM-DD`, include both boundary days, and work with `--mode`, `--chat`, `--limit`, and `--json`.
+`--since` and `--until` take `YYYY-MM-DD`, include both boundary days, and work with `--mode`, `--chat`, `--limit`, and `--json`. `--sender` takes the full name as search results show it, and works with all of these.
 
 ### 6. Summarize and extract commitments (optional, through Ollama)
 
@@ -148,7 +149,7 @@ Example `tasks` output:
 | `pamyat demo` | Instant trial with bundled data |
 | `pamyat import PATH...` | Import WhatsApp, Telegram, Discord, or Signal files |
 | `pamyat embed [--reset]` | Build or rebuild embeddings |
-| `pamyat search QUERY` | Hybrid/literal/semantic search with `--chat`, `--since`, `--until`, `--limit`, and `--json` |
+| `pamyat search QUERY` | Hybrid/literal/semantic search with `--chat`, `--sender`, `--since`, `--until`, `--limit`, and `--json` |
 | `pamyat summarize` | Summarize a chat in Arabic |
 | `pamyat tasks` | Extract commitments as JSON |
 | `pamyat chats` | List chats and message counts |

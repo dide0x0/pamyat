@@ -255,3 +255,27 @@ def test_cli_search_date_range_and_validation(tmp_path, monkeypatch):
     assert bad_range.exit_code == 1
     assert "must not be after" in bad_range.output
 
+
+def test_cli_search_sender(tmp_path, monkeypatch):
+    monkeypatch.setenv("PAMYAT_EMBED_BACKEND", "hash")
+    chat = tmp_path / "chat.txt"
+    chat.write_text(
+        "01/05/2024, 09:00 - Ahmed: travel early\n"
+        "10/05/2024, 15:30 - Sara: travel middle\n"
+        "20/05/2024, 18:00 - Ahmed: travel late\n",
+        encoding="utf-8",
+    )
+    args = ["--db", str(tmp_path / "p.db")]
+    assert runner.invoke(app, [*args, "import", str(chat)]).exit_code == 0
+    assert runner.invoke(app, [*args, "embed"]).exit_code == 0
+
+    res = runner.invoke(
+        app,
+        [*args, "search", "travel", "--sender", "Ahmed", "--until", "2024-05-10", "--json"],
+    )
+    assert res.exit_code == 0, res.output
+    assert [row["text"] for row in json.loads(res.output)["results"]] == ["travel early"]
+
+    none = runner.invoke(app, [*args, "search", "travel", "--sender", "Omar"])
+    assert none.exit_code == 0, none.output
+    assert "No results." in none.output

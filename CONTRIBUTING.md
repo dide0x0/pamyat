@@ -36,7 +36,6 @@ pytest
 
 ## Good first issues
 
-- **Search by sender:** add `--sender NAME` to `pamyat search` in hybrid, fts, and semantic modes, with tests.
 - **CSV export:** add `--format csv` to `pamyat export` with proper quoting for commas, quotes, and newlines, with tests.
 - **Tauri interface:** a small start that shows `search` and `chats`.
 
