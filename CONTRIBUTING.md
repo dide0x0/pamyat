@@ -36,7 +36,7 @@ pytest
 
 ## Good first issues
 
-- **CSV export:** add `--format csv` to `pamyat export` with proper quoting for commas, quotes, and newlines, with tests.
+- **Export date range:** add `--since` / `--until` to `pamyat export` in all formats, with tests.
 - **Tauri interface:** a small start that shows `search` and `chats`.
 
 ## Reporting a bug
