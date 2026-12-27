@@ -9,7 +9,6 @@ import json
 import sqlite3
 import sys
 from contextlib import ExitStack
-from datetime import date
 from enum import StrEnum
 from importlib import resources
 from pathlib import Path
@@ -28,7 +27,8 @@ from .config import Settings
 from .importers import PLATFORMS
 from .index.embedder import fastembed_available, make_embedder, resolved_backend
 from .index.indexer import embed_pending, index_file
-from .search.service import MODES, run_search
+from .mcp_server import build_server, mcp_available
+from .search.service import MODES, hit_to_dict, normalize_date_range, run_search
 from .storage import connect, has_vec, iter_messages, list_chats, stats
 from .summarize import ollama_client
 
@@ -204,18 +204,10 @@ def search_cmd(
     mode = mode.lower()
     if mode not in MODES:
         _fail(f"Unknown search mode: {mode}. Choices: {', '.join(MODES)}")
-    if since is not None:
-        try:
-            since = date.fromisoformat(since).isoformat()
-        except ValueError:
-            _fail(f"Invalid --since date: {since!r}. Expected YYYY-MM-DD.")
-    if until is not None:
-        try:
-            until = date.fromisoformat(until).isoformat()
-        except ValueError:
-            _fail(f"Invalid --until date: {until!r}. Expected YYYY-MM-DD.")
-    if since and until and since > until:
-        _fail(f"--since ({since}) must not be after --until ({until}).")
+    try:
+        since, until = normalize_date_range(since, until)
+    except ValueError as exc:
+        _fail(str(exc))
 
     conn = connect(settings.db_path)
     try:
@@ -246,19 +238,7 @@ def search_cmd(
                     "query": query,
                     "mode": mode,
                     "warning": results.warning,
-                    "results": [
-                        {
-                            "id": hit.message["id"],
-                            "rank": hit.rank,
-                            "score": round(hit.score, 6),
-                            "platform": hit.message["platform"],
-                            "chat_id": hit.message["chat_id"],
-                            "sender": hit.message["sender"],
-                            "timestamp": hit.message["timestamp"],
-                            "text": hit.message["text"],
-                        }
-                        for hit in results.hits
-                    ],
+                    "results": [hit_to_dict(hit) for hit in results.hits],
                 }
             )
             return
@@ -580,7 +560,16 @@ def doctor_cmd(ctx: typer.Context) -> None:
         (
             fastembed_available(),
             "fastembed",
-            "installed" if fastembed_available() else "not installed (pip install 'pamyat[semantic]')",
+            "installed"
+            if fastembed_available()
+            else "not installed (pip install 'pamyat[semantic]')",
+        ),
+        (
+            mcp_available(),
+            "MCP server",
+            "installed (run 'pamyat mcp')"
+            if mcp_available()
+            else "not installed (pip install 'pamyat[mcp]')",
         ),
         (True, "Embedding engine", embed_detail),
         (ollama_ok, "Ollama", f"{settings.ollama_url} — {ollama_detail}"),
@@ -596,10 +585,21 @@ def doctor_cmd(ctx: typer.Context) -> None:
         console.print(f"{status}  [bold]{escape(name)}[/bold]: {escape(detail)}")
 
 
+@app.command("mcp")
+def mcp_cmd(ctx: typer.Context) -> None:
+    """Serve chats, search, and summaries to local agents over MCP (stdio)."""
+    settings = _settings(ctx)
+    try:
+        server = build_server(settings)
+    except RuntimeError as exc:
+        _fail(str(exc))
+    server.run(transport="stdio")
+
+
 @app.command("demo")
 def demo_cmd(ctx: typer.Context) -> None:
     """Try Память in 30 seconds with bundled sample chats."""
-    settings = _settings(ctx)
+    _settings(ctx)
     demo_db = Path((ctx.obj.get("db") if ctx.obj else None) or "pamyat-demo.db")
     demo_settings = dataclasses.replace(
         Settings.from_env(demo_db), embed_backend="hash"
