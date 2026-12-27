@@ -300,6 +300,12 @@ def export_cmd(
             "--platform", help="Platform to export: whatsapp, telegram, discord, or signal."
         ),
     ] = None,
+    since: Annotated[
+        Optional[str], typer.Option("--since", help="Only messages on or after YYYY-MM-DD.")
+    ] = None,
+    until: Annotated[
+        Optional[str], typer.Option("--until", help="Only messages on or before YYYY-MM-DD.")
+    ] = None,
 ) -> None:
     """Export a local chat to stdout (or a file with --output) in chronological order."""
     chat = chat.strip()
@@ -314,6 +320,12 @@ def export_cmd(
             choices = ", ".join(PLATFORMS)
             typer.echo(f"Error: Unknown platform '{platform}'. Choices: {choices}.", err=True)
             raise typer.Exit(code=1)
+
+    try:
+        since, until = normalize_date_range(since, until)
+    except ValueError as exc:
+        typer.echo(f"Error: {exc}", err=True)
+        raise typer.Exit(code=1) from None
 
     settings = _settings(ctx)
     conn = connect(settings.db_path)
@@ -330,6 +342,17 @@ def export_cmd(
     if len({row["platform"] for row in rows}) > 1:
         typer.echo("Error: That chat name exists on more than one platform.", err=True)
         raise typer.Exit(code=1)
+
+    if since is not None or until is not None:
+        rows = [
+            row
+            for row in rows
+            if (since is None or row["timestamp"][:10] >= since)
+            and (until is None or row["timestamp"][:10] <= until)
+        ]
+        if not rows:
+            typer.echo("Error: No messages found in that date range.", err=True)
+            raise typer.Exit(code=1)
 
     if output_format == ExportFormat.JSON:
         fields = ("platform", "chat_id", "sender", "timestamp", "text")
