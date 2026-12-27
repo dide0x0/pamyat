@@ -61,6 +61,7 @@ def run_search(
     chat_id: str | None = None,
     since: str | None = None,
     until: str | None = None,
+    sender: str | None = None,
     embedder: Embedder | None = None,
 ) -> SearchResults:
     """Run keyword, semantic, or hybrid search and return ranked messages."""
@@ -78,7 +79,13 @@ def run_search(
 
     if mode in ("hybrid", "fts"):
         fts_ids = fts.search(
-            conn, query, limit=candidate_limit, chat_id=chat_id, since=since, until=until
+            conn,
+            query,
+            limit=candidate_limit,
+            chat_id=chat_id,
+            since=since,
+            until=until,
+            sender=sender,
         )
 
     if mode in ("hybrid", "semantic"):
@@ -97,6 +104,7 @@ def run_search(
                         chat_id=chat_id,
                         since=since,
                         until=until,
+                        sender=sender,
                     )
                 ]
 

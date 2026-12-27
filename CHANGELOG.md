@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- `pamyat search --sender NAME` returns only messages from that sender. The name must match exactly. It works in all modes and with the other filters (#21).
+
 ## 0.3.0 - 2026-12-26
 
 - `pamyat search` accepts inclusive `--since YYYY-MM-DD` and `--until YYYY-MM-DD` date filters in hybrid, fts, and semantic modes, and combines them with `--chat`, `--limit`, and `--json` (#16, thanks @k9ddo).

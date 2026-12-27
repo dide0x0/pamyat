@@ -92,45 +92,43 @@ def search(
     chat_id: str | None = None,
     since: str | None = None,
     until: str | None = None,
+    sender: str | None = None,
 ) -> list[int]:
     """Return matching message ids, best BM25 score first."""
     match = build_match_query(query)
     if match is None:
         return []
-    has_filter = bool(chat_id or since or until)
-    fetch = limit if not has_filter else max(limit * 5, 200)
+    clauses: list[str] = []
+    params: list[object] = []
+    if chat_id:
+        clauses.append("chat_id = ?")
+        params.append(chat_id)
+    if since:
+        clauses.append("substr(timestamp, 1, 10) >= ?")
+        params.append(since)
+    if until:
+        clauses.append("substr(timestamp, 1, 10) <= ?")
+        params.append(until)
+    if sender:
+        clauses.append("sender = ?")
+        params.append(sender)
+    # Filter before the limit, or a quiet sender in a busy chat is never found.
+    # The "+" makes SQLite run MATCH once instead of once per allowed row.
+    where = (
+        f"AND +rowid IN (SELECT id FROM messages WHERE {' AND '.join(clauses)})"
+        if clauses
+        else ""
+    )
     try:
         rows = conn.execute(
-            """
+            f"""
             SELECT rowid FROM messages_fts
-            WHERE messages_fts MATCH ?
+            WHERE messages_fts MATCH ? {where}
             ORDER BY bm25(messages_fts)
             LIMIT ?
             """,
-            (match, fetch),
+            (match, *params, limit),
         ).fetchall()
     except sqlite3.OperationalError:
         return []
-    ids = [row[0] for row in rows]
-    if has_filter and ids:
-        placeholders = ",".join("?" for _ in ids)
-        clauses = [f"id IN ({placeholders})"]
-        params: list[object] = [*ids]
-        if chat_id:
-            clauses.append("chat_id = ?")
-            params.append(chat_id)
-        if since:
-            clauses.append("substr(timestamp, 1, 10) >= ?")
-            params.append(since)
-        if until:
-            clauses.append("substr(timestamp, 1, 10) <= ?")
-            params.append(until)
-        allowed = {
-            row[0]
-            for row in conn.execute(
-                f"SELECT id FROM messages WHERE {' AND '.join(clauses)}",
-                params,
-            ).fetchall()
-        }
-        ids = [message_id for message_id in ids if message_id in allowed]
-    return ids[:limit]
+    return [row[0] for row in rows]
