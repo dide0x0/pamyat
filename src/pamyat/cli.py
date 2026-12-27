@@ -9,7 +9,6 @@ import json
 import sqlite3
 import sys
 from contextlib import ExitStack
-from datetime import date
 from enum import StrEnum
 from importlib import resources
 from pathlib import Path
@@ -28,7 +27,8 @@ from .config import Settings
 from .importers import PLATFORMS
 from .index.embedder import fastembed_available, make_embedder, resolved_backend
 from .index.indexer import embed_pending, index_file
-from .search.service import MODES, run_search
+from .mcp_server import build_server, mcp_available
+from .search.service import MODES, hit_to_dict, normalize_date_range, run_search
 from .storage import connect, has_vec, iter_messages, list_chats, stats
 from .summarize import ollama_client
 
@@ -55,21 +55,6 @@ def _fail(message: str) -> NoReturn:
 
 def _emit_json(data: object) -> None:
     typer.echo(json.dumps(data, ensure_ascii=False, indent=2, default=str))
-
-
-def _parse_date_option(
-    value: Optional[str], option: str, *, to_stderr: bool = False
-) -> Optional[str]:
-    if value is None:
-        return None
-    try:
-        return date.fromisoformat(value).isoformat()
-    except ValueError:
-        message = f"Invalid {option} date: {value!r}. Expected YYYY-MM-DD."
-        if to_stderr:
-            typer.echo(f"Error: {message}", err=True)
-            raise typer.Exit(code=1) from None
-        _fail(message)
 
 
 @app.callback()
@@ -219,10 +204,10 @@ def search_cmd(
     mode = mode.lower()
     if mode not in MODES:
         _fail(f"Unknown search mode: {mode}. Choices: {', '.join(MODES)}")
-    since = _parse_date_option(since, "--since")
-    until = _parse_date_option(until, "--until")
-    if since and until and since > until:
-        _fail(f"--since ({since}) must not be after --until ({until}).")
+    try:
+        since, until = normalize_date_range(since, until)
+    except ValueError as exc:
+        _fail(str(exc))
 
     conn = connect(settings.db_path)
     try:
@@ -253,19 +238,7 @@ def search_cmd(
                     "query": query,
                     "mode": mode,
                     "warning": results.warning,
-                    "results": [
-                        {
-                            "id": hit.message["id"],
-                            "rank": hit.rank,
-                            "score": round(hit.score, 6),
-                            "platform": hit.message["platform"],
-                            "chat_id": hit.message["chat_id"],
-                            "sender": hit.message["sender"],
-                            "timestamp": hit.message["timestamp"],
-                            "text": hit.message["text"],
-                        }
-                        for hit in results.hits
-                    ],
+                    "results": [hit_to_dict(hit) for hit in results.hits],
                 }
             )
             return
@@ -348,13 +321,11 @@ def export_cmd(
             typer.echo(f"Error: Unknown platform '{platform}'. Choices: {choices}.", err=True)
             raise typer.Exit(code=1)
 
-    since = _parse_date_option(since, "--since", to_stderr=True)
-    until = _parse_date_option(until, "--until", to_stderr=True)
-    if since and until and since > until:
-        typer.echo(
-            f"Error: --since ({since}) must not be after --until ({until}).", err=True
-        )
-        raise typer.Exit(code=1)
+    try:
+        since, until = normalize_date_range(since, until)
+    except ValueError as exc:
+        typer.echo(f"Error: {exc}", err=True)
+        raise typer.Exit(code=1) from None
 
     settings = _settings(ctx)
     conn = connect(settings.db_path)
@@ -612,7 +583,16 @@ def doctor_cmd(ctx: typer.Context) -> None:
         (
             fastembed_available(),
             "fastembed",
-            "installed" if fastembed_available() else "not installed (pip install 'pamyat[semantic]')",
+            "installed"
+            if fastembed_available()
+            else "not installed (pip install 'pamyat[semantic]')",
+        ),
+        (
+            mcp_available(),
+            "MCP server",
+            "installed (run 'pamyat mcp')"
+            if mcp_available()
+            else "not installed (pip install 'pamyat[mcp]')",
         ),
         (True, "Embedding engine", embed_detail),
         (ollama_ok, "Ollama", f"{settings.ollama_url} — {ollama_detail}"),
@@ -628,10 +608,21 @@ def doctor_cmd(ctx: typer.Context) -> None:
         console.print(f"{status}  [bold]{escape(name)}[/bold]: {escape(detail)}")
 
 
+@app.command("mcp")
+def mcp_cmd(ctx: typer.Context) -> None:
+    """Serve chats, search, and summaries to local agents over MCP (stdio)."""
+    settings = _settings(ctx)
+    try:
+        server = build_server(settings)
+    except RuntimeError as exc:
+        _fail(str(exc))
+    server.run(transport="stdio")
+
+
 @app.command("demo")
 def demo_cmd(ctx: typer.Context) -> None:
     """Try Память in 30 seconds with bundled sample chats."""
-    settings = _settings(ctx)
+    _settings(ctx)
     demo_db = Path((ctx.obj.get("db") if ctx.obj else None) or "pamyat-demo.db")
     demo_settings = dataclasses.replace(
         Settings.from_env(demo_db), embed_backend="hash"
