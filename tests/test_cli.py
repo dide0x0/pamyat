@@ -1,3 +1,5 @@
+import csv
+import io
 import json
 
 from typer.testing import CliRunner
@@ -218,6 +220,71 @@ def test_export_output_option_writes_file_and_skips_on_error(tmp_path):
     failed_write = runner.invoke(app, [*args, "export", "--chat", "Team", "-o", str(unwritable)])
     assert failed_write.exit_code == 1
     assert "Could not write to" in failed_write.stderr
+
+
+def test_cli_export_csv_header_order_quoting_and_output(tmp_path):
+    chat = tmp_path / "chat.txt"
+    chat.write_text(
+        '15/01/2024, 09:15 - Sara: Said "hello, team"\n'
+        "line two of message\n"
+        "15/01/2024, 09:12 - أحمد: أول رسالة، مع فاصلة, و \"اقتباس\"\n",
+        encoding="utf-8",
+    )
+    telegram = tmp_path / "telegram.json"
+    telegram.write_text(
+        json.dumps(
+            {
+                "messages": [
+                    {
+                        "from": "Omar",
+                        "date": "2024-01-15T10:00:00",
+                        "text": "Telegram, \"quoted\"\nsecond line",
+                    }
+                ]
+            }
+        ),
+        encoding="utf-8",
+    )
+    args = ["--db", str(tmp_path / "p.db")]
+    assert runner.invoke(app, [*args, "import", str(chat), "--chat", "Team"]).exit_code == 0
+
+    stdout_res = runner.invoke(app, [*args, "export", "--chat", "Team", "--format", "csv"])
+    assert stdout_res.exit_code == 0, stdout_res.output
+    parsed_stdout = list(csv.reader(io.StringIO(stdout_res.stdout)))
+    assert parsed_stdout == [
+        ["timestamp", "sender", "text"],
+        ["2024-01-15T09:12:00", "أحمد", 'أول رسالة، مع فاصلة, و "اقتباس"'],
+        ["2024-01-15T09:15:00", "Sara", 'Said "hello, team"\nline two of message'],
+    ]
+
+    csv_out = tmp_path / "team.csv"
+    file_res = runner.invoke(
+        app, [*args, "export", "--chat", "Team", "--format", "csv", "-o", str(csv_out)]
+    )
+    assert file_res.exit_code == 0, file_res.output
+    assert csv_out.is_file()
+    assert "Exported 2 messages" in file_res.stdout
+    with csv_out.open("r", encoding="utf-8", newline="") as handle:
+        parsed_file = list(csv.reader(handle))
+    assert parsed_file == parsed_stdout
+    assert csv_out.read_text(encoding="utf-8") == stdout_res.stdout
+
+    # With a second platform sharing the chat name, --platform selects the right one.
+    assert runner.invoke(app, [*args, "import", str(telegram), "--chat", "Team"]).exit_code == 0
+    ambiguous = runner.invoke(app, [*args, "export", "--chat", "Team", "--format", "csv"])
+    assert ambiguous.exit_code == 1
+    assert ambiguous.stdout == ""
+    assert "more than one platform" in ambiguous.stderr
+
+    tg_res = runner.invoke(
+        app,
+        [*args, "export", "--chat", "Team", "--platform", "telegram", "--format", "csv"],
+    )
+    assert tg_res.exit_code == 0, tg_res.output
+    assert list(csv.reader(io.StringIO(tg_res.stdout))) == [
+        ["timestamp", "sender", "text"],
+        ["2024-01-15T10:00:00", "Omar", 'Telegram, "quoted"\nsecond line'],
+    ]
 
 
 def test_cli_search_date_range_and_validation(tmp_path, monkeypatch):

@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import csv
 import dataclasses
+import io
 import json
 import sqlite3
 import sys
@@ -283,6 +285,7 @@ def search_cmd(
 class ExportFormat(StrEnum):
     MARKDOWN = "md"
     JSON = "json"
+    CSV = "csv"
 
 
 def _markdown_heading(text: str) -> str:
@@ -293,7 +296,7 @@ def _markdown_heading(text: str) -> str:
 
 def _write_export(output: Path, content: str, count: int) -> None:
     try:
-        output.write_text(content, encoding="utf-8")
+        output.write_text(content, encoding="utf-8", newline="")
     except OSError as exc:
         typer.echo(f"Error: Could not write to {output}: {exc}", err=True)
         raise typer.Exit(code=1) from exc
@@ -305,7 +308,7 @@ def export_cmd(
     ctx: typer.Context,
     chat: Annotated[str, typer.Option("--chat", help="Name of the chat to export.")],
     output_format: Annotated[
-        ExportFormat, typer.Option("--format", help="Export format: md or json.")
+        ExportFormat, typer.Option("--format", help="Export format: md, json, or csv.")
     ] = ExportFormat.MARKDOWN,
     output: Annotated[
         Optional[Path],
@@ -356,6 +359,19 @@ def export_cmd(
             _write_export(output, rendered_json, len(rows))
             return
         _emit_json(payload)
+        return
+
+    if output_format == ExportFormat.CSV:
+        buffer = io.StringIO()
+        writer = csv.writer(buffer, lineterminator="\n")
+        writer.writerow(["timestamp", "sender", "text"])
+        for row in rows:
+            writer.writerow([row["timestamp"], row["sender"], row["text"]])
+        rendered_csv = buffer.getvalue()
+        if output is not None:
+            _write_export(output, rendered_csv, len(rows))
+            return
+        typer.echo(rendered_csv, nl=False)
         return
 
     lines = [f"# {_markdown_heading(chat)}"]
