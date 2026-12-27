@@ -15,6 +15,7 @@ pytest
 
 - Python 3.11 or newer.
 - Tests need no internet, no Ollama, and no `sqlite-vec`.
+- The MCP tests in `tests/test_mcp.py` need the optional SDK and are skipped without it; use `pip install -e ".[dev,mcp]"` to run them too.
 - To try the interface: `pamyat demo`, then `pamyat --db pamyat-demo.db search "ماذا وعد أحمد؟"`.
 
 ## Code rules
@@ -36,7 +37,6 @@ pytest
 
 ## Good first issues
 
-- **Export date range:** add `--since` / `--until` to `pamyat export` in all formats, with tests.
 - **Tauri interface:** a small start that shows `search` and `chats`.
 
 ## Reporting a bug

@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.5.0 - 2026-12-27
+
+- New `pamyat mcp` command: a local MCP server over stdio for Claude Desktop, Cursor, and other agents. It exposes `search_chats`, `list_chats`, `chat_stats`, `summarize_chat`, and `extract_tasks` through the optional `pamyat[mcp]` extra.
+- The MCP server reuses the CLI search and Ollama helpers, caches the embedding model per process, and reports validation and Ollama errors as tool errors.
+- `pamyat export` accepts inclusive `--since YYYY-MM-DD` and `--until YYYY-MM-DD` date filters in Markdown, JSON, and CSV, and combines with `--platform` and `--output` (#26, thanks @maxlongartist).
+- Date bounds are validated by one shared helper in the search service, so `search`, `export`, and MCP errors match.
+- `pamyat doctor` now shows whether the optional MCP SDK is installed.
+- CI runs the MCP tests in a separate job with the `mcp` extra installed.
+- README, FAQ, architecture notes, privacy notes, and contributor guide updated for MCP and export date filters; README install links now point to the 0.5.0 wheel.
+
 ## 0.4.0 - 2026-12-27
 
 - `pamyat search --sender NAME` returns only messages from that sender (exact match) in hybrid, fts, and semantic modes, and combines with `--chat`, `--since`/`--until`, `--limit`, and `--json` (#21, thanks @Kartikey22196).

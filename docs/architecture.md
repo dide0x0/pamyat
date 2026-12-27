@@ -7,12 +7,13 @@ Few layers, one responsibility per layer, and one SQLite file. Adding a new plat
 ## Overview
 
 ```
-CLI (Typer)
+CLI (Typer) + MCP server (mcp_server.py, stdio)
    │
    ├── import  → importers/ → storage.insert_message → messages + messages_fts
    ├── embed   → index/embedder → index/indexer → message_vectors (+ vec_messages)
    ├── search  → search/fts + search/vector → search/hybrid (RRF)
    ├── summarize/tasks → summarize/ollama_client → localhost Ollama
+   ├── export  → storage.iter_messages → platform + date filters → md/json/csv
    └── demo/doctor/chats/stats → storage
 ```
 
@@ -64,7 +65,7 @@ If you try to add vectors with a different dimension, backend, or model, `embed_
 
 RRF needs no normalization of BM25 scores or distances, so it works with any backend (`vec0` with L2 distance or portable cosine).
 
-When you pass `--chat`, `--sender`, `--since`, or `--until`, both lists are filtered before fusion. The keyword query filters in SQL. Date bounds are inclusive, comparing the `YYYY-MM-DD` prefix of the stored ISO timestamp. Filtered `vec0` queries over-fetch candidates so the top `k` results still have enough headroom after filtering.
+When you pass `--chat`, `--sender`, `--since`, or `--until`, both lists are filtered before fusion. The keyword query filters in SQL. Date bounds are inclusive, comparing the `YYYY-MM-DD` prefix of the stored ISO timestamp, and are parsed by the shared `normalize_date_range` helper that `search`, `export`, and the MCP `search_chats` tool all use. Filtered `vec0` queries over-fetch candidates so the top `k` results still have enough headroom after filtering.
 
 ## Embeddings
 
@@ -91,8 +92,22 @@ The embedded text is `"{sender}: {text}"` so that searches like "وعود أحم
 
 to `POST /api/generate`. The summary prompt asks for fixed Arabic sections in order (`ملخص`, `القرارات`, `الوعود والالتزامات`, `المواعيد`, `نقاط مفتوحة`), tells the model to skip empty sections and not invent information, and includes one short example. Texts longer than 12,000 characters are clipped from the start (we keep the newest part) to avoid exceeding the context. Task extraction asks for pure JSON, cleans Markdown fences, and if parsing fails shows a clear error instead of crashing.
 
+## MCP server
+
+`pamyat mcp` starts a Model Context Protocol server over stdio using the optional `mcp` SDK (`pip install 'pamyat[mcp]'`). It is a thin wrapper around the same functions as the CLI, and binds the current `Settings` (database path, embedding backend, local Ollama URL) once at startup.
+
+| Tool | Backed by | Purpose |
+|---|---|---|
+| `search_chats` | `search/service.run_search` | Keyword, semantic, or hybrid search with the same `chat`, `sender`, `since`, `until`, and `limit` filters; returns the same shape as `pamyat search --json` |
+| `list_chats` | `storage.list_chats` | Chats with platform, message count, and first/last timestamps |
+| `chat_stats` | `storage.stats` | Database statistics and whether `sqlite-vec` is active |
+| `summarize_chat` | `summarize/ollama_client` | Fixed-section Arabic summary through local Ollama |
+| `extract_tasks` | `summarize/ollama_client` | Commitments as `who` / `what` / `when` tasks through local Ollama |
+
+The embedding model is loaded once per server process and reused across searches. Validation errors and local Ollama failures come back as MCP tool errors with a readable message instead of crashing the server. No chat data leaves the device; only the loopback Ollama URL is contacted, and only when a summary or task tool is called.
+
 ## Growth direction
 
 - Desktop interface: Tauri v2 + `tauri-plugin-sql` reads the same SQLite file.
-- MCP server: a thin wrapper around `run_search` and `summarize`.
+- Topic timeline: group messages into topics over time.
 - OCR: an optional stage before import that generates text from images.

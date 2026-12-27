@@ -11,10 +11,10 @@
 >
 > Website: [pamyat-s3vn8c.freebuff.site](https://pamyat-s3vn8c.freebuff.site)
 
-**Память** (Russian for "memory") is a fully local command-line tool. It imports chat exports from WhatsApp, Telegram, Discord, and Signal, builds a hybrid index (keywords + semantic) inside one SQLite file, and answers your questions in natural language. No account, no API, no keys, and no connection outside your device.
+**Память** (Russian for "memory") is a fully local command-line tool. It imports chat exports from WhatsApp, Telegram, Discord, and Signal, builds a hybrid index (keywords + semantic) inside one SQLite file, and answers your questions in natural language. Use it from the terminal, or connect local agents through the built-in MCP server. No account, no API, no keys, and no connection outside your device.
 
 ```bash
-pip install https://github.com/dide0x0/pamyat/releases/latest/download/pamyat-0.4.0-py3-none-any.whl
+pip install https://github.com/dide0x0/pamyat/releases/latest/download/pamyat-0.5.0-py3-none-any.whl
 pamyat demo
 ```
 
@@ -46,6 +46,7 @@ pamyat demo
 | 100% local | No network except `localhost` for Ollama, and `pamyat doctor` checks that |
 | Fallback index | Works fully without model downloads: word and n-gram matching with one command |
 | JSON | `--json` for every command that fits integration and automation |
+| Local agents (MCP) | `pamyat mcp` serves search, chats, summaries, and tasks to MCP clients over stdio through the optional `pamyat[mcp]` extra |
 
 ## Quick start
 
@@ -55,10 +56,10 @@ The package is on the GitHub releases page. Install the latest wheel:
 
 ```bash
 # Core (light)
-pip install https://github.com/dide0x0/pamyat/releases/latest/download/pamyat-0.4.0-py3-none-any.whl
+pip install https://github.com/dide0x0/pamyat/releases/latest/download/pamyat-0.5.0-py3-none-any.whl
 
 # Real semantic search + sqlite-vec
-pip install "pamyat[semantic] @ https://github.com/dide0x0/pamyat/releases/latest/download/pamyat-0.4.0-py3-none-any.whl"
+pip install "pamyat[semantic] @ https://github.com/dide0x0/pamyat/releases/latest/download/pamyat-0.5.0-py3-none-any.whl"
 ```
 
 Or install straight from source:
@@ -118,7 +119,7 @@ pamyat search "موعد السفر" --sender "أحمد"
 pamyat search "التقرير" --json
 ```
 
-`--since` and `--until` take `YYYY-MM-DD`, include both boundary days, and work with `--mode`, `--chat`, `--limit`, and `--json`. `--sender` takes the full name as search results show it, and works with all of these.
+`--since` and `--until` take `YYYY-MM-DD`, include both boundary days, and work with `--mode`, `--chat`, `--limit`, and `--json`. `--sender` takes the full name as search results show it, and works with all of these. The same date bounds work with `pamyat export`, for example `pamyat export --chat "Team" --since 2024-05-01 --until 2024-05-31 --format csv`.
 
 ### 6. Summarize and extract commitments (optional, through Ollama)
 
@@ -142,6 +143,30 @@ Example `tasks` output:
 ]
 ```
 
+### 7. Use from local agents (optional, MCP)
+
+`pamyat mcp` runs a local [Model Context Protocol](https://modelcontextprotocol.io) server over stdio so MCP clients such as Claude Desktop, Cursor, or other local agents can search your chats and ask for summaries:
+
+```bash
+pip install "pamyat[mcp] @ https://github.com/dide0x0/pamyat/releases/latest/download/pamyat-0.5.0-py3-none-any.whl"
+pamyat mcp
+```
+
+Example client configuration (if you do not use the default database, put `"--db", "/path/to/pamyat.db"` before `"mcp"` in `args`):
+
+```json
+{
+  "mcpServers": {
+    "pamyat": {
+      "command": "pamyat",
+      "args": ["mcp"]
+    }
+  }
+}
+```
+
+The server exposes `search_chats`, `list_chats`, `chat_stats`, `summarize_chat`, and `extract_tasks`. Search runs locally like the rest of the CLI; summaries and tasks still go only to local Ollama.
+
 ## Commands
 
 | Command | Purpose |
@@ -156,6 +181,7 @@ Example `tasks` output:
 | `pamyat export --chat "Team" --format md [--platform PLATFORM] [--since YYYY-MM-DD] [--until YYYY-MM-DD] [--output FILE]` | Export one chat to stdout or a file (`md`, `json`, or `csv`) |
 | `pamyat stats` | Database statistics |
 | `pamyat doctor` | Check the local setup and optional parts |
+| `pamyat mcp` | Serve search, chats, summaries, and tasks to local agents over MCP (stdio); needs `pamyat[mcp]` |
 | `pamyat --version` | Show the version |
 
 Global option: `--db PATH` to choose the database file (default `~/.pamyat/pamyat.db`).
@@ -218,6 +244,7 @@ Details in [docs/architecture.md](docs/architecture.md).
 | Database | SQLite + FTS5 + `sqlite-vec` (optional) |
 | Embeddings | `multilingual-e5-small` through `fastembed` (optional) + built-in `hash` fallback |
 | Summaries | Ollama + `granite3.2:8b` |
+| Local agents | MCP over stdio (optional `mcp` extra) |
 | Interface later | Tauri v2 + `tauri-plugin-sql` |
 
 ## Settings
@@ -243,7 +270,7 @@ pip install -e ".[dev]"
 pytest
 ```
 
-The project tests need no internet, no Ollama, and no `sqlite-vec`; all of them run with the built-in fallback.
+The project tests need no internet, no Ollama, and no `sqlite-vec`; all of them run with the built-in fallback. The MCP tests in `tests/test_mcp.py` need the optional SDK and are skipped without it; install `-e ".[dev,mcp]"` to run them too.
 
 ### Project layout
 
@@ -256,6 +283,7 @@ pamyat/
 ├── src/pamyat/
 │   ├── cli.py              # Typer commands
 │   ├── config.py           # Settings and localhost checks
+│   ├── mcp_server.py       # MCP server for local agents
 │   ├── models.py           # Message
 │   ├── storage.py          # SQLite + sqlite-vec loading
 │   ├── textnorm.py         # Shared Arabic normalization
@@ -288,11 +316,11 @@ pamyat/
 - [x] `demo` and `doctor` commands and tests
 - [x] Arabic dialect and spelling variants in keyword search
 - [x] Search date filters and structured Arabic summary sections
-- [x] Sender filter and CSV export
+- [x] Sender filter, CSV export, and export `--since`/`--until` date filters
+- [x] MCP server to use Память from local agents
 - [ ] Topic timeline
 - [ ] Arabic OCR for screenshots (optional)
 - [ ] Tauri v2 desktop interface
-- [ ] MCP server to use Память from local agents
 - [ ] PyPI release
 
 ## Contributing
@@ -313,6 +341,7 @@ Thanks to everyone who has contributed:
 - [@Song-d-s](https://github.com/Song-d-s) — importer edge-case tests
 - [@Kartikey22196](https://github.com/Kartikey22196) — `search --sender` filter and SQL-side search filtering
 - [@moaedsamer](https://github.com/moaedsamer) — CSV export for `pamyat export`
+- [@maxlongartist](https://github.com/maxlongartist) — `--since`/`--until` date filters for `pamyat export`
 
 ## License
 
