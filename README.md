@@ -153,7 +153,7 @@ Example `tasks` output:
 | `pamyat summarize` | Summarize a chat in Arabic |
 | `pamyat tasks` | Extract commitments as JSON |
 | `pamyat chats` | List chats and message counts |
-| `pamyat export --chat "Team" --format md [--platform PLATFORM] [--output FILE]` | Export one chat to stdout or a file (`md`, `json`, or `csv`) |
+| `pamyat export --chat "Team" --format md [--platform PLATFORM] [--since YYYY-MM-DD] [--until YYYY-MM-DD] [--output FILE]` | Export one chat to stdout or a file (`md`, `json`, or `csv`) |
 | `pamyat stats` | Database statistics |
 | `pamyat doctor` | Check the local setup and optional parts |
 | `pamyat --version` | Show the version |

@@ -57,6 +57,21 @@ def _emit_json(data: object) -> None:
     typer.echo(json.dumps(data, ensure_ascii=False, indent=2, default=str))
 
 
+def _parse_date_option(
+    value: Optional[str], option: str, *, to_stderr: bool = False
+) -> Optional[str]:
+    if value is None:
+        return None
+    try:
+        return date.fromisoformat(value).isoformat()
+    except ValueError:
+        message = f"Invalid {option} date: {value!r}. Expected YYYY-MM-DD."
+        if to_stderr:
+            typer.echo(f"Error: {message}", err=True)
+            raise typer.Exit(code=1) from None
+        _fail(message)
+
+
 @app.callback()
 def main(
     ctx: typer.Context,
@@ -204,16 +219,8 @@ def search_cmd(
     mode = mode.lower()
     if mode not in MODES:
         _fail(f"Unknown search mode: {mode}. Choices: {', '.join(MODES)}")
-    if since is not None:
-        try:
-            since = date.fromisoformat(since).isoformat()
-        except ValueError:
-            _fail(f"Invalid --since date: {since!r}. Expected YYYY-MM-DD.")
-    if until is not None:
-        try:
-            until = date.fromisoformat(until).isoformat()
-        except ValueError:
-            _fail(f"Invalid --until date: {until!r}. Expected YYYY-MM-DD.")
+    since = _parse_date_option(since, "--since")
+    until = _parse_date_option(until, "--until")
     if since and until and since > until:
         _fail(f"--since ({since}) must not be after --until ({until}).")
 
@@ -320,6 +327,12 @@ def export_cmd(
             "--platform", help="Platform to export: whatsapp, telegram, discord, or signal."
         ),
     ] = None,
+    since: Annotated[
+        Optional[str], typer.Option("--since", help="Only messages on or after YYYY-MM-DD.")
+    ] = None,
+    until: Annotated[
+        Optional[str], typer.Option("--until", help="Only messages on or before YYYY-MM-DD.")
+    ] = None,
 ) -> None:
     """Export a local chat to stdout (or a file with --output) in chronological order."""
     chat = chat.strip()
@@ -334,6 +347,14 @@ def export_cmd(
             choices = ", ".join(PLATFORMS)
             typer.echo(f"Error: Unknown platform '{platform}'. Choices: {choices}.", err=True)
             raise typer.Exit(code=1)
+
+    since = _parse_date_option(since, "--since", to_stderr=True)
+    until = _parse_date_option(until, "--until", to_stderr=True)
+    if since and until and since > until:
+        typer.echo(
+            f"Error: --since ({since}) must not be after --until ({until}).", err=True
+        )
+        raise typer.Exit(code=1)
 
     settings = _settings(ctx)
     conn = connect(settings.db_path)
@@ -350,6 +371,17 @@ def export_cmd(
     if len({row["platform"] for row in rows}) > 1:
         typer.echo("Error: That chat name exists on more than one platform.", err=True)
         raise typer.Exit(code=1)
+
+    if since is not None or until is not None:
+        rows = [
+            row
+            for row in rows
+            if (since is None or row["timestamp"][:10] >= since)
+            and (until is None or row["timestamp"][:10] <= until)
+        ]
+        if not rows:
+            typer.echo("Error: No messages found in that date range.", err=True)
+            raise typer.Exit(code=1)
 
     if output_format == ExportFormat.JSON:
         fields = ("platform", "chat_id", "sender", "timestamp", "text")
