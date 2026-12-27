@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.6.1 - 2026-12-27
+
+- First release on PyPI. `pip install pamyat` now works, and the README install section points to it.
+- Publishing runs from a GitHub release through `publish.yml` with a PyPI trusted publisher, so no API token is stored.
+- Adds an Arabic README with a language switch, a good first issue template, a security policy, and handoff notes for future maintainers.
+- No code changes.
+
 ## 0.6.0 - 2026-12-27
 
 - New `pamyat topics` command: builds a local topic timeline by splitting each chat into bursts of messages separated by more than `--gap` quiet hours (default 6). Every topic shows its time range, message count, participants, top keywords, first sender, and first message.
