@@ -53,6 +53,8 @@ pip install "pamyat[semantic]"
 pip install "pamyat[mcp]"
 ```
 
+راجع [إعداد MCP](docs/mcp.md) لأمثلة Cursor وClaude Desktop، وموضع `--db` قبل `mcp`.
+
 أو من المصدر:
 
 ```bash
