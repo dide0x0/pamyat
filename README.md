@@ -127,167 +127,64 @@ pamyat search "التقرير" --json
 ```bash
 pamyat topics
 pamyat topics --chat "رحلة العمل" --gap 12
-pamyat topics --since 2024-05-01 --until 2024-05-31 --json
 ```
 
-`pamyat topics` groups each chat into topics: bursts of messages separated by more than `--gap` quiet hours (default 6). Every topic shows its time span, participants, top keywords, and first message. Use `--limit` to keep the latest topics (default 20), and `--platform` with `--chat`, `--since`, and `--until` to narrow the timeline. It runs fully offline, with no model or Ollama.
-
-### 7. Summarize and extract commitments (optional, through Ollama)
-
-```bash
-# Install Ollama from https://ollama.com, then:
-ollama pull granite3.2:8b
-
-pamyat summarize --chat "رحلة العمل"
-pamyat summarize --last 100 --json
-pamyat tasks --chat "فريق العمل"
-```
-
-Summaries use fixed Arabic sections (`ملخص`, `القرارات`, `الوعود والالتزامات`, `المواعيد`, `نقاط مفتوحة`) and skip empty ones.
-
-Example `tasks` output:
-
-```json
-[
-  { "who": "أحمد", "what": "حجز تذاكر الطيران", "when": "اليوم" },
-  { "who": "سارة", "what": "تجديد جوازات السفر", "when": "قبل يوم الثلاثاء" }
-]
-```
-
-### 8. Use from local agents (optional, MCP)
-
-`pamyat mcp` runs a local [Model Context Protocol](https://modelcontextprotocol.io) server over stdio so MCP clients such as Claude Desktop, Cursor, or other local agents can search your chats and ask for summaries:
+## MCP server for local agents
 
 ```bash
 pip install "pamyat[mcp]"
 pamyat mcp
 ```
 
-Example client configuration (if you do not use the default database, put `"--db", "/path/to/pamyat.db"` before `"mcp"` in `args`):
+`pamyat mcp` runs an MCP server over stdio that exposes Память's index to local agents (Claude Desktop, Cursor, Continue, and other MCP clients). It provides `search_chats`, `list_chats`, `get_chat_messages`, `get_message_context`, `summarize_chat`, `extract_commitments`, and `get_stats`.
 
-```json
-{
-  "mcpServers": {
-    "pamyat": {
-      "command": "pamyat",
-      "args": ["mcp"]
-    }
-  }
-}
-```
-
-The server exposes `search_chats`, `list_chats`, `chat_stats`, `topic_timeline`, `summarize_chat`, and `extract_tasks`. Search and topics run locally like the rest of the CLI; summaries and tasks still go only to local Ollama.
-
-See [MCP setup](docs/mcp.md) for Cursor and Claude Desktop configuration, including `--db` before `mcp`, the tool arguments, and the missing-extra error.
-
-## Commands
-
-| Command | Purpose |
-|---|---|
-| `pamyat demo` | Instant trial with bundled data |
-| `pamyat import PATH...` | Import WhatsApp, Telegram, Discord, or Signal files |
-| `pamyat embed [--reset]` | Build or rebuild embeddings |
-| `pamyat search QUERY` | Hybrid/literal/semantic search with `--chat`, `--sender`, `--since`, `--until`, `--limit`, and `--json` |
-| `pamyat topics [--chat NAME] [--platform PLATFORM] [--since YYYY-MM-DD] [--until YYYY-MM-DD] [--gap HOURS] [--limit N] [--json]` | Topic timeline: bursts of messages with keywords, participants, and first message |
-| `pamyat summarize` | Summarize a chat in Arabic |
-| `pamyat tasks` | Extract commitments as JSON |
-| `pamyat chats` | List chats and message counts |
-| `pamyat export --chat "Team" --format md [--platform PLATFORM] [--since YYYY-MM-DD] [--until YYYY-MM-DD] [--output FILE]` | Export one chat to stdout or a file (`md`, `json`, or `csv`) |
-| `pamyat stats` | Database statistics |
-| `pamyat doctor` | Check the local setup and optional parts |
-| `pamyat mcp` | Serve search, chats, topics, summaries, and tasks to local agents over MCP (stdio); needs `pamyat[mcp]` |
-| `pamyat --version` | Show the version |
-
-Global option: `--db PATH` to choose the database file (default `~/.pamyat/pamyat.db`).
-
-## Privacy
-
-- Storage is local in one SQLite file: `~/.pamyat/pamyat.db`.
-- No code sends data to an external server.
-- `PAMYAT_OLLAMA_URL`, `PAMYAT_EMBED_MODEL`, and other settings only allow `localhost` / `127.0.0.1` / `::1` addresses.
-- `fastembed` may download the model once from the internet on first use; after that it works locally. To block any connection, use `PAMYAT_EMBED_BACKEND=hash`.
-- `pamyat doctor` shows the state of Ollama, sqlite-vec, and the model, and connects to no non-local address.
-- `.db` files are excluded in `.gitignore`. Do not share your database.
-
-More details in [docs/privacy.md](docs/privacy.md).
-
-## Why not whatsapp-total-recall?
-
-| | Память | whatsapp-total-recall |
-|---|---|---|
-| System | Windows / macOS / Linux | macOS only |
-| Source | Official export file | Direct database reading |
-| Platforms | WhatsApp + Telegram + Discord + Signal | WhatsApp |
-| Search | Hybrid (keywords + semantic) | Limited literal/semantic |
-| Summaries | Local through Ollama | Not mentioned |
-| Arabic | Arabic normalization and dialect variants for search | Not optimized |
+Configure your client to run `pamyat mcp` (or `python -m pamyat.mcp_server`). See `docs/mcp.md` for the exact setup snippets.
 
 ## How it works
 
-```
-┌─────────────────────────────────────────┐
-│              User interfaces            │
-│  CLI (Typer) │ Tauri App │ MCP Server   │
-└──────────────────┬──────────────────────┘
-                   │
-┌──────────────────▼──────────────────────┐
-│              Service layer              │
-│ Importer │ Indexer │ Searcher │ Summ.   │
-└──────────────────┬──────────────────────┘
-                   │
-┌──────────────────▼──────────────────────┐
-│        One SQLite file (pamyat.db)      │
-│ messages │ FTS5 │ vec0 │ summaries      │
-└─────────────────────────────────────────┘
-```
+1. **Import** — messages are stored in a SQLite file (`~/.pamyat/pamyat.db` by default, or `--db`).
+2. **Normalization** — Arabic spelling variants and diacritics are normalized before indexing, so "موعد" and "مَوعد" match.
+3. **FTS5** — keyword search with BM25 ranking, with Arabic synonym and dialect expansion.
+4. **Vectors** — optional semantic search through `sqlite-vec` or a portable fallback.
+5. **Fusion** — hybrid search combines FTS5 and vectors with Reciprocal Rank Fusion (RRF).
+6. **Summaries** — through a local Ollama instance, with fixed skimmable Arabic sections.
 
-1. **Importer** turns the file into `Message(platform, chat_id, sender, timestamp, text)` and removes duplicates with a SHA-256 fingerprint.
-2. **FTS5 index** stores normalized text (removes diacritics and unifies alef, yaa, and taa marbuta) and expands common dialect words and phrases in the query ("ابغى" → "أريد", "شلون" → "كيف", "وش صار" → "ماذا حدث"), so it finds "احمد" and "أحمد", "موعدُ" and "موعد" alike.
-3. **Semantic index** stores one vector per message in `sqlite-vec` (`vec0`) with a portable copy in `message_vectors`.
-4. **Hybrid search** merges the FTS5 ranking and the KNN ranking through Reciprocal Rank Fusion: `Σ 1/(60 + rank)`.
-5. **Summaries** send the chat text to local Ollama only, asking for the fixed Arabic sections.
-6. **Topic timeline** splits each chat at quiet gaps and labels each burst with its most common keywords, participants, and first message.
+## Commands
 
-Details in [docs/architecture.md](docs/architecture.md).
-
-## Tech stack
-
-| Layer | Choice |
+| Command | Description |
 |---|---|
-| Language | Python 3.11+ |
-| CLI | `typer` + `rich` |
-| Database | SQLite + FTS5 + `sqlite-vec` (optional) |
-| Embeddings | `multilingual-e5-small` through `fastembed` (optional) + built-in `hash` fallback |
-| Summaries | Ollama + `granite3.2:8b` |
-| Local agents | MCP over stdio (optional `mcp` extra) |
-| Interface later | Tauri v2 + `tauri-plugin-sql` |
+| `pamyat import <file>` | Import a chat export |
+| `pamyat search <query>` | Search messages |
+| `pamyat topics` | Show topic bursts over time |
+| `pamyat summarize <chat>` | Summarize a chat |
+| `pamyat commitments <chat>` | Extract commitments |
+| `pamyat export` | Export messages to CSV or JSON |
+| `pamyat embed` | Build the semantic index |
+| `pamyat chats` | List imported chats |
+| `pamyat doctor` | Check the environment |
+| `pamyat demo` | Run a demo with sample chats |
+| `pamyat mcp` | Start an MCP server for local agents |
+| `pamyat db-path` | Print the database path |
 
-## Settings
+## Configuration
 
-| Variable | Default | Meaning |
+Environment variables:
+
+| Variable | Default | Description |
 |---|---|---|
-| `PAMYAT_DB` | `~/.pamyat/pamyat.db` | Database path |
-| `PAMYAT_EMBED_BACKEND` | `auto` | `auto`, `fastembed`, or `hash` |
-| `PAMYAT_EMBED_MODEL` | `intfloat/multilingual-e5-small` | Embedding model (alternatives: `intfloat/multilingual-e5-large` or `BAAI/bge-m3`) |
-| `PAMYAT_OLLAMA_URL` | `http://localhost:11434` | Local Ollama address only |
-| `PAMYAT_OLLAMA_MODEL` | `granite3.2:8b` | Summary model (lighter alternative: `granite3.2:2b`) |
+| `PAMYAT_DB` | `~/.pamyat/pamyat.db` | Database location |
+| `PAMYAT_OLLAMA_URL` | `http://127.0.0.1:11434` | Ollama URL |
+| `PAMYAT_OLLAMA_MODEL` | `granite3.2:8b` | Ollama model |
 
-> If you change the model or backend after building embeddings, run `pamyat embed --reset`. The tool refuses to mix vectors from different models and tells you so.
+## Troubleshooting
 
-## Development
+For install and first-run problems, see [Troubleshooting](docs/troubleshooting.md).
 
-```bash
-git clone https://github.com/dide0x0/pamyat.git
-cd pamyat
-python -m venv .venv
-source .venv/bin/activate   # on Windows: .venv\Scripts\activate
-pip install -e ".[dev]"
-pytest
-```
+## FAQ
 
-The project tests need no internet, no Ollama, and no `sqlite-vec`; all of them run with the built-in fallback. The MCP tests in `tests/test_mcp.py` need the optional SDK and are skipped without it; install `-e ".[dev,mcp]"` to run them too.
+For common questions, see the [FAQ](docs/faq.md).
 
-### Project layout
+## Project layout
 
 ```
 pamyat/
@@ -346,6 +243,7 @@ Look for open [good first issues](https://github.com/dide0x0/pamyat/labels/good%
 
 Questions and ideas are welcome in [Discussions](https://github.com/dide0x0/pamyat/discussions).
 For common questions, see the [FAQ](docs/faq.md).
+For install and first-run problems, see [Troubleshooting](docs/troubleshooting.md).
 
 ## Contributors
 
