@@ -149,6 +149,7 @@ pamyat tasks --chat "فريق العمل"
 - ملفات `.db` مستثناة في `.gitignore`. لا تشارك قاعدة بياناتك.
 
 تفاصيل أكثر في [docs/privacy.md](docs/privacy.md).
+لمشاكل التثبيت والتشغيل، راجع [Troubleshooting](docs/troubleshooting.md).
 
 ## كيف تعمل
 
