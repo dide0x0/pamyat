@@ -63,12 +63,21 @@ def detect_platform(path: Path | str) -> str:
     """Guess the platform from the file extension and content."""
     path = Path(path)
     suffix = path.suffix.lower()
+    if suffix in (".html", ".htm"):
+        return "telegram"
     if suffix == ".json":
         return _detect_json_platform(path)
     if suffix == ".txt":
         return _detect_txt_platform(path)
     try:
-        data = json.loads(read_text_auto(path))
+        raw = read_text_auto(path)
+    except OSError:
+        return "whatsapp"
+    stripped = raw.lstrip().lower()
+    if stripped.startswith("<!doctype") or stripped.startswith("<html"):
+        return "telegram"
+    try:
+        data = json.loads(raw)
     except (ValueError, OSError):
         return "whatsapp"
     if isinstance(data, dict) and isinstance(data.get("channel"), dict) and "messages" in data:
