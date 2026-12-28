@@ -74,3 +74,57 @@ def tokenize(text: str) -> list[str]:
 def surface_tokens(text: str) -> list[str]:
     """Split text into readable lowercase words without diacritics or invisible marks."""
     return _TOKEN_RE.findall(surface_form(text).lower())
+
+
+_ARABIC_SUFFIXES = (
+    "ات",
+    "ون",
+    "ين",
+    "ان",
+    "ها",
+    "هم",
+    "هن",
+    "نا",
+    "كم",
+    "كن",
+    "تم",
+    "تن",
+    "ة",
+)
+
+
+def _is_arabic_token(token: str) -> bool:
+    return any("\u0600" <= ch <= "\u06FF" for ch in token)
+
+
+def stem_arabic_token(token: str) -> str:
+    """Light, conservative Arabic stemmer: strip the definite article and one suffix."""
+    token = normalize_arabic(token).strip()
+    if not token or not _is_arabic_token(token):
+        return token
+    if len(token) < 4:
+        return token
+    if token.startswith("ال") and len(token) - 2 >= 3:
+        token = token[2:]
+    stripped = False
+    for suffix in _ARABIC_SUFFIXES:
+        if len(suffix) >= 2 and token.endswith(suffix) and len(token) - len(suffix) >= 3:
+            token = token[:-len(suffix)]
+            stripped = True
+            break
+    if not stripped:
+        for suffix in ("ه", "ي", "ك", "ا", "ن"):
+            if token.endswith(suffix) and len(token) - 1 >= 3:
+                token = token[:-1]
+                break
+    return token
+
+
+def stem_text(text: str) -> str:
+    """Stem every token in *text* (Arabic only) and join with spaces."""
+    return " ".join(stem_arabic_token(tok) for tok in tokenize(text))
+
+
+stem = stem_arabic_token
+arabic_stem = stem_arabic_token
+stem_arabic = stem_arabic_token
