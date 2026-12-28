@@ -6,7 +6,7 @@ import sqlite3
 from importlib import resources
 from pathlib import Path
 
-from .textnorm import normalize_for_search
+from .textnorm import normalize_for_search, stem_text
 
 
 def _schema_sql() -> str:
@@ -20,6 +20,37 @@ def has_vec(conn: sqlite3.Connection) -> bool:
     except sqlite3.Error:
         return False
     return True
+
+
+def _migrate_fts(conn: sqlite3.Connection) -> None:
+    """Add the ``stems`` column to older FTS tables and repopulate it."""
+    try:
+        cols = [row[1] for row in conn.execute("PRAGMA table_info(messages_fts)").fetchall()]
+    except sqlite3.Error:
+        return
+    if "stems" in cols:
+        return
+    try:
+        conn.execute("DROP TABLE IF EXISTS messages_fts")
+        conn.execute(
+            "CREATE VIRTUAL TABLE messages_fts USING fts5("
+            "text, sender, chat_id, stems, tokenize='unicode61 remove_diacritics 2')"
+        )
+        rows = conn.execute("SELECT id, text, sender, chat_id FROM messages").fetchall()
+        for row in rows:
+            conn.execute(
+                "INSERT INTO messages_fts(rowid, text, sender, chat_id, stems) VALUES (?, ?, ?, ?, ?)",
+                (
+                    row["id"],
+                    normalize_for_search(row["text"]),
+                    normalize_for_search(row["sender"]),
+                    normalize_for_search(row["chat_id"]),
+                    stem_text(row["text"]),
+                ),
+            )
+        conn.commit()
+    except sqlite3.Error:
+        pass
 
 
 def connect(db_path: Path | str) -> sqlite3.Connection:
@@ -42,6 +73,7 @@ def connect(db_path: Path | str) -> sqlite3.Connection:
         # The fallback vector store keeps the tool usable without sqlite-vec.
         pass
     conn.executescript(_schema_sql())
+    _migrate_fts(conn)
     return conn
 
 
@@ -68,12 +100,13 @@ def insert_message(conn: sqlite3.Connection, message) -> bool:
         return False
     message_id = cur.lastrowid
     conn.execute(
-        "INSERT INTO messages_fts(rowid, text, sender, chat_id) VALUES (?, ?, ?, ?)",
+        "INSERT INTO messages_fts(rowid, text, sender, chat_id, stems) VALUES (?, ?, ?, ?, ?)",
         (
             message_id,
             normalize_for_search(message.text),
             normalize_for_search(message.sender),
             normalize_for_search(message.chat_id),
+            stem_text(message.text),
         ),
     )
     return True
