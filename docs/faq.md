@@ -151,3 +151,5 @@ pamyat --db test.db search "..."
 ```
 
 Delete `test.db` when you are done.
+
+For install and first-run problems, see [Troubleshooting](troubleshooting.md).
