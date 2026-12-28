@@ -25,6 +25,7 @@ CREATE VIRTUAL TABLE IF NOT EXISTS messages_fts USING fts5(
     text,
     sender,
     chat_id,
+    stems,
     tokenize = 'unicode61 remove_diacritics 2'
 );
 
