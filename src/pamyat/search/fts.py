@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import sqlite3
 
-from ..textnorm import normalize_arabic, tokenize
+from ..textnorm import normalize_arabic, stem_arabic_token, tokenize
 
 # Curated normalized Arabic dialect/spelling groups.
 # "ابي" is intentionally excluded because it normalizes identically to "أبي" (my father).
@@ -78,11 +78,25 @@ def _expand_terms(tokens: list[str]) -> list[str]:
 
 
 def build_match_query(query: str) -> str | None:
-    """Turn a natural query into a safe FTS5 OR query with quoted tokens."""
+    """Turn a natural query into a safe FTS5 OR query with quoted tokens.
+
+    Terms match the normalized text columns. Stemmed forms of the same tokens
+    are added as ``stems : "..."`` branches so a query finds words with a
+    different but related Arabic form.
+    """
     tokens = tokenize(query)
     if not tokens:
         return None
-    return " OR ".join(_quote(term) for term in _expand_terms(tokens))
+    branches = [_quote(term) for term in _expand_terms(tokens)]
+    seen = set(branches)
+    for token in tokens:
+        stem = stem_arabic_token(token)
+        if stem and stem != token:
+            branch = "stems : " + _quote(stem)
+            if branch not in seen:
+                seen.add(branch)
+                branches.append(branch)
+    return " OR ".join(branches)
 
 
 def search(
