@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.8.0 - 2026-12-29
+
+- Search queries now accept inline filters and operators: `from:NAME` (`من:`), `chat:NAME` / `in:NAME` (`في:`), `platform:NAME` (`منصة:`), `since:YYYY-MM-DD` (`منذ:`), and `until:YYYY-MM-DD` (`حتى:`), plus `"exact phrases"` and `-word` / `-"phrase"` exclusions. Inline filters work in hybrid, keyword, and semantic modes, must agree with any matching flags, and quoted phrases match consecutive words. Exclusions apply before ranking, and single-word exclusions also match Arabic stems (`-تقرير` removes `التقرير`).
+- Queries made only of filters or exclusions now list matching messages newest first and do not load the embedding model. `pamyat search` gains `--platform`, and terminal results show each message's `#id` for use with the new context command.
+- New `pamyat context <id>` command shows one message with up to `--before` and `--after` neighbors from the same chat and platform (default 2 each, maximum 50), with `--json` output. The MCP server exposes the same data as `message_context`.
+- New `pamyat people` command ranks senders by message count and shows each person's chat count, platforms, and first/last message dates, with `--chat`, `--platform`, `--since`, `--until`, `--limit` (default 50, maximum 500), and `--json`. The MCP server exposes it as `list_people`.
+- New Slack importer for workspace export folders, single channel folders, and daily `.json` files. It resolves user and channel mentions through `users.json` and `channels.json`, keeps link labels, decodes HTML entities, skips join/leave and other system events, and stores timestamps in UTC. Slack joins WhatsApp, Telegram, Discord, and Signal in `--platform` filters, topics, people, export, and search.
+- `pamyat import` now expands folders of mixed exports recursively; Slack export folders are imported whole, hidden entries are skipped, and symlink loops are guarded.
+- New standalone HTML export: `pamyat export --chat NAME --format html` writes a self-contained page with inline CSS, no scripts or external resources, right-to-left layout for Arabic chats, `dir="auto"` text blocks, and HTML escaping for every archive value.
+- MCP server now exposes eight tools (`search_chats` with inline syntax and `platform`, `message_context`, `list_people`, and the existing five), and filter-only searches skip loading the embedding model. README, Arabic README, FAQ, MCP guide, architecture notes, privacy notes, and contributor guide updated.
+- Added offline tests for query syntax, context, people, Slack imports, HTML export, and the new CLI/MCP flows (137 tests total, including the MCP stdio tests).
+
 ## 0.7.0 - 2026-12-29
 
 - Telegram Desktop HTML exports (`messages.html`) now import alongside JSON, with automatic format detection, service-message skipping, joined-message sender reuse, `<br>` line breaks, HTML entity decoding, and chat name from `<title>` (#29, #39).

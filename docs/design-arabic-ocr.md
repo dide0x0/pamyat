@@ -6,8 +6,8 @@
 ## Goal
 
 Convert screenshot images of chats (WhatsApp / Telegram / Discord / Signal /
-SMS) into text messages that pamyat can import and search, without sending
-images off the device.
+Slack / SMS) into text messages that pamyat can import and search, without
+sending images off the device.
 
 ## Non-goals
 
