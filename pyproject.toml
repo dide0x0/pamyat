@@ -54,14 +54,14 @@ mcp = [
 ]
 dev = [
     "pytest>=8.0",
-    "ruff>=0.6",
+    "ruff>=0.17.8",
 ]
 all = [
     "fastembed>=0.4",
     "sqlite-vec>=0.1.6",
     "mcp>=1.9",
     "pytest>=8.0",
-    "ruff>=0.6",
+    "ruff>=0.17.8",
 ]
 
 [project.scripts]
