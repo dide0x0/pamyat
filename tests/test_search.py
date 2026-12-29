@@ -127,6 +127,11 @@ def test_rrf_merges_rankings():
     assert scores[1] > scores[3]
 
 
+def test_cosine_distance_rejects_dimension_mismatch():
+    with pytest.raises(ValueError):
+        vector._cosine_distance([1.0, 2.0], [1.0, 2.0, 3.0])
+
+
 def test_hash_embedder_is_deterministic():
     emb = HashingEmbedder()
     first = emb.embed(["مرحبا بالعالم"])[0]
