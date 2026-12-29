@@ -16,6 +16,8 @@ from pamyat.mcp_server import (
     chat_stats,
     extract_tasks,
     list_chats,
+    list_people,
+    message_context,
     search_messages,
     summarize_chat,
     topic_timeline,
@@ -94,6 +96,72 @@ def test_mcp_search_messages_filters_and_validation(settings):
         search_messages(settings, "travel", since="2024-05-20", until="2024-05-01")
     with pytest.raises(ValueError, match="Unknown search mode"):
         search_messages(settings, "travel", mode="magic")
+
+
+def test_mcp_search_inline_syntax_and_platform(settings):
+    inline = search_messages(settings, "travel from:Ahmed since:2024-05-10")
+    assert [row["text"] for row in inline["results"]] == ["travel late"]
+
+    excluded = search_messages(settings, "travel -late", mode="fts")
+    assert {row["text"] for row in excluded["results"]} == {"travel early", "travel middle"}
+
+    by_platform = search_messages(settings, "travel platform:whatsapp", mode="fts")
+    assert len(by_platform["results"]) == 3
+
+    only_sara = search_messages(settings, "from:Sara", mode="fts")
+    assert [row["text"] for row in only_sara["results"]] == ["travel middle"]
+    assert only_sara["warning"] is None
+
+    with pytest.raises(ValueError, match="Sender is given twice"):
+        search_messages(settings, "travel from:Ahmed", sender="Sara")
+    with pytest.raises(ValueError, match="Unknown platform"):
+        search_messages(settings, "travel", platform="fax")
+    with pytest.raises(ValueError, match="Unknown platform"):
+        search_messages(settings, "travel platform:fax")
+    with pytest.raises(ValueError, match="Unclosed quote"):
+        search_messages(settings, 'travel "late')
+
+
+def test_mcp_message_context_and_people(settings):
+    found = search_messages(settings, "travel middle", mode="fts")
+    target_id = found["results"][0]["id"]
+
+    payload = message_context(settings, target_id, before=1, after=1)
+    assert payload["platform"] == "whatsapp"
+    assert payload["chat_id"] == "Team"
+    assert payload["message"]["text"] == "travel middle"
+    assert [item["text"] for item in payload["before"]] == ["travel early"]
+    assert [item["text"] for item in payload["after"]] == ["travel late"]
+
+    with pytest.raises(ValueError, match="not found"):
+        message_context(settings, target_id + 999)
+    with pytest.raises(ValueError, match="between 0 and"):
+        message_context(settings, target_id, before=51)
+
+    people = list_people(settings)
+    assert people["total"] == 2
+    assert [person["sender"] for person in people["people"]] == ["Ahmed", "Sara"]
+    assert people["people"][0] == {
+        "sender": "Ahmed",
+        "messages": 2,
+        "chats": 1,
+        "platforms": ["whatsapp"],
+        "first_at": "2024-05-01T09:00:00",
+        "last_at": "2024-05-20T18:00:00",
+    }
+    filtered = list_people(settings, chat=" Team ", since="2024-05-02")
+    assert [(p["sender"], p["messages"]) for p in filtered["people"]] == [
+        ("Ahmed", 1),
+        ("Sara", 1),
+    ]
+    assert list_people(settings, chat="Missing") == {"total": 0, "people": []}
+
+    with pytest.raises(ValueError, match="Unknown platform"):
+        list_people(settings, platform="sms")
+    with pytest.raises(ValueError, match="Invalid --since"):
+        list_people(settings, since="2024-99-99")
+    with pytest.raises(ValueError, match="limit"):
+        list_people(settings, limit=0)
 
 
 def test_mcp_list_chats_and_stats(settings):
@@ -221,6 +289,16 @@ def test_mcp_search_reports_missing_embedding_model(settings, monkeypatch):
         search_messages(settings, "travel", mode="semantic")
 
 
+def test_mcp_filter_only_search_skips_embedding_model(settings, monkeypatch):
+    def broken(settings):
+        raise RuntimeError("fastembed is not installed")
+
+    monkeypatch.setattr("pamyat.mcp_server.make_embedder", broken)
+    payload = search_messages(settings, "from:Sara")
+    assert payload["warning"] is None
+    assert [row["text"] for row in payload["results"]] == ["travel middle"]
+
+
 def test_embedder_cache_reuses_one_instance(settings):
     cache = EmbedderCache(settings)
     first = cache.get()
@@ -292,6 +370,20 @@ def test_mcp_stdio_server_end_to_end(settings):
                     "travel early",
                     "travel late",
                 }
+
+                target_id = payload["results"][0]["id"]
+                context = await session.call_tool(
+                    "message_context", {"message_id": target_id, "before": 0, "after": 1}
+                )
+                assert not _is_error(context)
+                context_payload = json.loads(context.content[0].text)
+                assert context_payload["message"]["id"] == target_id
+
+                people = await session.call_tool("list_people", {"chat": "Team"})
+                assert not _is_error(people)
+                people_payload = json.loads(people.content[0].text)
+                assert people_payload["total"] == 2
+                assert people_payload["people"][0]["sender"] == "Ahmed"
 
                 chats = await session.call_tool("list_chats", {})
                 assert not _is_error(chats)

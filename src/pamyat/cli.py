@@ -24,20 +24,28 @@ from rich.table import Table
 
 from . import __version__
 from .config import Settings
-from .importers import PLATFORMS
+from .context import MAX_WINDOW, get_context
+from .html_export import render_chat_html
+from .importers import PLATFORMS, looks_like_slack_dir
 from .index.embedder import fastembed_available, make_embedder, resolved_backend
 from .index.indexer import embed_pending, index_file
 from .mcp_server import build_server, mcp_available
+from .people import DEFAULT_LIMIT as PEOPLE_DEFAULT_LIMIT
+from .people import MAX_LIMIT as PEOPLE_MAX_LIMIT
+from .people import list_people
+from .search.query import parse_query
 from .search.service import MODES, hit_to_dict, normalize_date_range, run_search
 from .storage import connect, has_vec, iter_messages, list_chats, stats
 from .summarize import ollama_client
 from .topics import DEFAULT_GAP_HOURS, DEFAULT_LIMIT, MAX_LIMIT, build_timeline
 
+_IMPORT_SUFFIXES = frozenset({".txt", ".json", ".html", ".htm"})
+
 app = typer.Typer(
     add_completion=False,
     help=(
-        "Память — search your WhatsApp, Telegram, Discord, and Signal chats locally, "
-        "without uploading your data."
+        "Память — search your WhatsApp, Telegram, Discord, Signal, and Slack chats "
+        "locally, without uploading your data."
     ),
 )
 console = Console()
@@ -94,24 +102,66 @@ def _config_line(label: str, value: str) -> None:
     console.print(f"  [bold]{escape(label)}[/bold]: {escape(value)}")
 
 
+def _collect_import_targets(paths: list[Path], platform: str) -> list[Path]:
+    """Expand folders into export files, keeping Slack export folders whole."""
+    targets: list[Path] = []
+    visited: set[Path] = set()
+
+    def scan(directory: Path) -> None:
+        try:
+            resolved = directory.resolve()
+        except OSError:
+            resolved = directory
+        if resolved in visited:
+            return
+        visited.add(resolved)
+        if platform in ("auto", "slack") and looks_like_slack_dir(directory):
+            targets.append(directory)
+            return
+        try:
+            children = sorted(directory.iterdir(), key=lambda child: child.name.lower())
+        except OSError:
+            return
+        for child in children:
+            if child.name.startswith("."):
+                continue
+            if child.is_dir():
+                scan(child)
+            elif child.is_file() and child.suffix.lower() in _IMPORT_SUFFIXES:
+                targets.append(child)
+
+    for path in paths:
+        if path.is_dir():
+            before = len(targets)
+            scan(path)
+            if len(targets) == before:
+                _fail(f"No supported chat export files found in {path}.")
+        else:
+            targets.append(path)
+    return targets
+
+
 @app.command("import")
 def import_cmd(
     ctx: typer.Context,
     paths: list[Path] = typer.Argument(
         ...,
         exists=True,
-        dir_okay=False,
+        dir_okay=True,
         readable=True,
-        help="Exported chat files (.txt for WhatsApp or Signal, .json for Telegram or Discord).",
+        help=(
+            "Exported chat files (.txt, .json, .html) or a folder of exports, "
+            "including a Slack export folder."
+        ),
     ),
     platform: str = typer.Option(
         "auto",
         "--platform",
         "-p",
-        help="auto, whatsapp, telegram, discord, or signal.",
+        help="auto, whatsapp, telegram, discord, signal, or slack.",
     ),
     chat: str | None = typer.Option(
-        None, "--chat", help="Custom chat name instead of the file name."
+        None, "--chat", help="Custom chat name instead of the file or folder name."
     ),
 ) -> None:
     """Import exported chats into the local database."""
@@ -120,19 +170,21 @@ def import_cmd(
     if platform not in ("auto", *PLATFORMS):
         _fail(f"Unknown platform: {platform}. Choices: auto, {', '.join(PLATFORMS)}")
 
+    targets = _collect_import_targets(paths, platform)
     conn = connect(settings.db_path)
     try:
         total_imported = 0
         total_duplicates = 0
-        for path in paths:
+        for path in targets:
+            display_name = f"{path.name}/" if path.is_dir() else path.name
             try:
                 summary = index_file(conn, path, platform=platform, chat_id=chat)
             except (ValueError, OSError) as exc:
-                _fail(f"Could not read {path.name}: {exc}")
+                _fail(f"Could not read {display_name}: {exc}")
             total_imported += summary.imported
             total_duplicates += summary.duplicates
             console.print(
-                f"[green]{escape(path.name)}[/green]: {summary.imported} new, "
+                f"[green]{escape(display_name)}[/green]: {summary.imported} new, "
                 f"{summary.duplicates} duplicate"
             )
         console.print(
@@ -183,12 +235,23 @@ def embed_cmd(
 @app.command("search")
 def search_cmd(
     ctx: typer.Context,
-    query: str = typer.Argument(..., help="Your question or search words."),
+    query: str = typer.Argument(
+        ...,
+        help=(
+            "Question or search words. Inline filters: from:, chat:, platform:, "
+            "since:, until:; quote exact phrases; use -word or -\"phrase\" to exclude."
+        ),
+    ),
     limit: int = typer.Option(10, "--limit", "-k", min=1, max=100, help="Number of results."),
     mode: str = typer.Option(
         "hybrid", "--mode", help="hybrid (default), fts, or semantic."
     ),
     chat: str | None = typer.Option(None, "--chat", help="Search inside one chat."),
+    platform: str | None = typer.Option(
+        None,
+        "--platform",
+        help="Only messages from one platform: whatsapp, telegram, discord, signal, or slack.",
+    ),
     since: str | None = typer.Option(
         None, "--since", help="Only messages on or after YYYY-MM-DD."
     ),
@@ -215,9 +278,14 @@ def search_cmd(
         embedder = None
         if mode in ("hybrid", "semantic"):
             try:
-                embedder = make_embedder(settings)
-            except Exception as exc:
-                _fail(f"Could not load the embedding model: {exc}")
+                needs_embedder = parse_query(query).has_terms
+            except ValueError:
+                needs_embedder = False  # run_search reports the query error below.
+            if needs_embedder:
+                try:
+                    embedder = make_embedder(settings)
+                except Exception as exc:
+                    _fail(f"Could not load the embedding model: {exc}")
         try:
             results = run_search(
                 conn,
@@ -228,6 +296,7 @@ def search_cmd(
                 since=since,
                 until=until,
                 sender=sender,
+                platform=platform,
                 embedder=embedder,
             )
         except ValueError as exc:
@@ -255,6 +324,7 @@ def search_cmd(
                 f"[bold cyan]{hit.rank}.[/bold cyan] "
                 f"[bold]{escape(str(message['sender']))}[/bold] — "
                 f"[dim]{escape(str(message['timestamp']))} · "
+                f"#{message['id']} · "
                 f"{escape(str(message['platform']))} / "
                 f"{escape(str(message['chat_id']))} · score {hit.score:.4f}[/dim]"
             )
@@ -321,7 +391,9 @@ def topics_cmd(
     ctx: typer.Context,
     chat: str | None = typer.Option(None, "--chat", help="Only messages from one chat."),
     platform: str | None = typer.Option(
-        None, "--platform", help="Only messages from whatsapp, telegram, discord, or signal."
+        None,
+        "--platform",
+        help="Only messages from whatsapp, telegram, discord, signal, or slack.",
     ),
     since: str | None = typer.Option(
         None, "--since", help="Only messages on or after YYYY-MM-DD."
@@ -368,10 +440,129 @@ def topics_cmd(
     _print_timeline(payload)
 
 
+def _print_context_message(message: dict[str, Any], *, target: bool = False) -> None:
+    marker = "[bold cyan]→[/bold cyan]" if target else "[dim]·[/dim]"
+    console.print(
+        f"{marker} [bold]{escape(str(message['sender']))}[/bold] — "
+        f"[dim]{escape(str(message['timestamp']))} · #{message['id']}[/dim]"
+    )
+    console.print(f"   {escape(str(message['text']))}\n")
+
+
+@app.command("context")
+def context_cmd(
+    ctx: typer.Context,
+    message_id: int = typer.Argument(..., min=1, help="Message id from search --json."),
+    before: int = typer.Option(
+        2, "--before", min=0, max=MAX_WINDOW, help="Messages to show before it."
+    ),
+    after: int = typer.Option(
+        2, "--after", min=0, max=MAX_WINDOW, help="Messages to show after it."
+    ),
+    json_output: bool = typer.Option(False, "--json", help="Print the context as JSON."),
+) -> None:
+    """Show one message with the messages around it in the same chat."""
+    settings = _settings(ctx)
+    conn = connect(settings.db_path)
+    try:
+        try:
+            payload = get_context(conn, message_id, before=before, after=after)
+        except ValueError as exc:
+            _fail(str(exc))
+    finally:
+        conn.close()
+
+    if json_output:
+        _emit_json(payload)
+        return
+    console.print(
+        f"[bold]Chat:[/bold] {escape(str(payload['platform']))} / "
+        f"{escape(str(payload['chat_id']))}\n"
+    )
+    for message in payload["before"]:
+        _print_context_message(message)
+    _print_context_message(payload["message"], target=True)
+    for message in payload["after"]:
+        _print_context_message(message)
+
+
+@app.command("people")
+def people_cmd(
+    ctx: typer.Context,
+    chat: str | None = typer.Option(None, "--chat", help="Only messages from one chat."),
+    platform: str | None = typer.Option(
+        None,
+        "--platform",
+        help="Only messages from whatsapp, telegram, discord, signal, or slack.",
+    ),
+    since: str | None = typer.Option(
+        None, "--since", help="Only messages on or after YYYY-MM-DD."
+    ),
+    until: str | None = typer.Option(
+        None, "--until", help="Only messages on or before YYYY-MM-DD."
+    ),
+    limit: int = typer.Option(
+        PEOPLE_DEFAULT_LIMIT,
+        "--limit",
+        min=1,
+        max=PEOPLE_MAX_LIMIT,
+        help="Maximum number of people to show.",
+    ),
+    json_output: bool = typer.Option(False, "--json", help="Print the list as JSON."),
+) -> None:
+    """List people in the archive with message counts and active dates."""
+    settings = _settings(ctx)
+    conn = connect(settings.db_path)
+    try:
+        try:
+            payload = list_people(
+                conn,
+                chat_id=chat,
+                platform=platform,
+                since=since,
+                until=until,
+                limit=limit,
+            )
+        except ValueError as exc:
+            _fail(str(exc))
+    finally:
+        conn.close()
+
+    if json_output:
+        _emit_json(payload)
+        return
+    people = payload["people"]
+    if not people:
+        console.print("No people found.")
+        return
+    heading = f"People: {payload['total']}"
+    if len(people) < payload["total"]:
+        heading += f" (showing the top {len(people)})"
+    console.print(f"[bold]{escape(heading)}[/bold]\n")
+    table = Table()
+    table.add_column("Sender")
+    table.add_column("Messages", justify="right")
+    table.add_column("Chats", justify="right")
+    table.add_column("Platforms")
+    table.add_column("First message")
+    table.add_column("Last message")
+    for person in people:
+        table.add_row(
+            escape(str(person["sender"])),
+            str(person["messages"]),
+            str(person["chats"]),
+            escape(", ".join(person["platforms"])),
+            escape(str(person["first_at"])),
+            escape(str(person["last_at"])),
+        )
+    console.print(table)
+
+
 class ExportFormat(StrEnum):
     MARKDOWN = "md"
     JSON = "json"
     CSV = "csv"
+    HTML = "html"
 
 
 def _markdown_heading(text: str) -> str:
@@ -394,7 +585,7 @@ def export_cmd(
     ctx: typer.Context,
     chat: Annotated[str, typer.Option("--chat", help="Name of the chat to export.")],
     output_format: Annotated[
-        ExportFormat, typer.Option("--format", help="Export format: md, json, or csv.")
+        ExportFormat, typer.Option("--format", help="Export format: md, json, csv, or html.")
     ] = ExportFormat.MARKDOWN,
     output: Annotated[
         Path | None,
@@ -403,7 +594,8 @@ def export_cmd(
     platform: Annotated[
         str | None,
         typer.Option(
-            "--platform", help="Platform to export: whatsapp, telegram, discord, or signal."
+            "--platform",
+            help="Platform to export: whatsapp, telegram, discord, signal, or slack.",
         ),
     ] = None,
     since: Annotated[
@@ -481,6 +673,14 @@ def export_cmd(
             _write_export(output, rendered_csv, len(rows))
             return
         typer.echo(rendered_csv, nl=False)
+        return
+
+    if output_format == ExportFormat.HTML:
+        rendered_html = render_chat_html(chat, rows)
+        if output is not None:
+            _write_export(output, rendered_html, len(rows))
+            return
+        typer.echo(rendered_html, nl=False)
         return
 
     lines = [f"# {_markdown_heading(chat)}"]
@@ -778,6 +978,7 @@ def demo_cmd(ctx: typer.Context) -> None:
             f'  pamyat --db "{demo_db}" search "ماذا وعد أحمد؟"', markup=False
         )
         console.print(f'  pamyat --db "{demo_db}" topics', markup=False)
+        console.print(f'  pamyat --db "{demo_db}" people', markup=False)
         console.print(f'  pamyat --db "{demo_db}" chats', markup=False)
         console.print(f'  pamyat --db "{demo_db}" stats', markup=False)
     finally:

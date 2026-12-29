@@ -6,9 +6,10 @@ from collections.abc import Iterator
 from pathlib import Path
 
 from ..models import Message
-from .base import BaseImporter, detect_platform, read_text_auto
+from .base import BaseImporter, detect_platform, looks_like_slack_dir, read_text_auto
 from .discord import DiscordImporter
 from .signal import SignalImporter
+from .slack import SlackImporter
 from .telegram import TelegramImporter
 from .whatsapp import WhatsAppImporter
 
@@ -17,6 +18,7 @@ _IMPORTERS: dict[str, BaseImporter] = {
     "telegram": TelegramImporter(),
     "discord": DiscordImporter(),
     "signal": SignalImporter(),
+    "slack": SlackImporter(),
 }
 
 PLATFORMS = tuple(_IMPORTERS)
@@ -25,7 +27,7 @@ PLATFORMS = tuple(_IMPORTERS)
 def iter_messages(
     path: Path | str, platform: str = "auto", chat_id: str | None = None
 ) -> Iterator[Message]:
-    """Parse an export file with the right importer."""
+    """Parse an export file (or Slack export folder) with the right importer."""
     path = Path(path)
     if not path.exists():
         raise FileNotFoundError(f"File not found: {path}")
@@ -43,9 +45,11 @@ __all__ = [
     "DiscordImporter",
     "PLATFORMS",
     "SignalImporter",
+    "SlackImporter",
     "TelegramImporter",
     "WhatsAppImporter",
     "detect_platform",
     "iter_messages",
+    "looks_like_slack_dir",
     "read_text_auto",
 ]

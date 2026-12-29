@@ -14,7 +14,11 @@ from collections.abc import Callable
 from typing import Any
 
 from .config import Settings
+from .context import get_context
 from .index.embedder import make_embedder
+from .people import DEFAULT_LIMIT as PEOPLE_DEFAULT_LIMIT
+from .people import list_people as query_people
+from .search.query import parse_query
 from .search.service import MODES, hit_to_dict, normalize_date_range, run_search
 from .storage import (
     connect,
@@ -28,17 +32,23 @@ from .topics import DEFAULT_GAP_HOURS, DEFAULT_LIMIT, build_timeline
 
 SERVER_INSTRUCTIONS = (
     "Память is a local, private archive of the user's imported WhatsApp, Telegram, "
-    "Discord, and Signal chats. Start with list_chats to see what is available, then "
-    "use search_chats to find messages by topic, sender, chat, or date range, and "
-    "topic_timeline to see how topics in a chat unfold over time. "
-    "summarize_chat and extract_tasks use a local Ollama model and may be slow or "
-    "unavailable if Ollama is not running. All chat data stays on this device."
+    "Discord, Signal, and Slack chats. Start with list_chats to see what is available, "
+    "then use search_chats to find messages by topic, sender, chat, platform, or date "
+    "range. Queries also accept inline filters such as from:NAME, chat:NAME, "
+    "platform:slack, since:YYYY-MM-DD, until:YYYY-MM-DD, quoted phrases, and -word "
+    "exclusions. Use message_context with a search result id to read the messages "
+    "around it, list_people to see who is most active, and topic_timeline to see how "
+    "topics in a chat unfold over time. summarize_chat and extract_tasks use a local "
+    "Ollama model and may be slow or unavailable if Ollama is not running. All chat "
+    "data stays on this device."
 )
 
 TOOL_NAMES = (
     "search_chats",
     "list_chats",
     "chat_stats",
+    "message_context",
+    "list_people",
     "topic_timeline",
     "summarize_chat",
     "extract_tasks",
@@ -98,6 +108,7 @@ def search_messages(
     mode: str = "hybrid",
     chat: str | None = None,
     sender: str | None = None,
+    platform: str | None = None,
     since: str | None = None,
     until: str | None = None,
     limit: int = 10,
@@ -118,11 +129,18 @@ def search_messages(
         embedder = None
         if mode in ("hybrid", "semantic"):
             try:
-                embedder = (
-                    embedder_factory() if embedder_factory is not None else make_embedder(settings)
-                )
-            except Exception as exc:
-                raise RuntimeError(f"Could not load the embedding model: {exc}") from exc
+                needs_embedder = parse_query(query).has_terms
+            except ValueError:
+                needs_embedder = False  # run_search reports the query error below.
+            if needs_embedder:
+                try:
+                    embedder = (
+                        embedder_factory()
+                        if embedder_factory is not None
+                        else make_embedder(settings)
+                    )
+                except Exception as exc:
+                    raise RuntimeError(f"Could not load the embedding model: {exc}") from exc
         results = run_search(
             conn,
             query,
@@ -132,6 +150,7 @@ def search_messages(
             since=since,
             until=until,
             sender=_clean(sender),
+            platform=_clean(platform),
             embedder=embedder,
         )
     finally:
@@ -164,6 +183,45 @@ def chat_stats(settings: Settings) -> dict[str, Any]:
         conn.close()
     data["db"] = str(settings.db_path)
     return data
+
+
+def message_context(
+    settings: Settings,
+    message_id: int,
+    *,
+    before: int = 2,
+    after: int = 2,
+) -> dict[str, Any]:
+    """Return one message with its neighboring messages in the same chat."""
+    conn = connect(settings.db_path)
+    try:
+        return get_context(conn, message_id, before=before, after=after)
+    finally:
+        conn.close()
+
+
+def list_people(
+    settings: Settings,
+    *,
+    chat: str | None = None,
+    platform: str | None = None,
+    since: str | None = None,
+    until: str | None = None,
+    limit: int = PEOPLE_DEFAULT_LIMIT,
+) -> dict[str, Any]:
+    """Return senders in the archive ordered by message count."""
+    conn = connect(settings.db_path)
+    try:
+        return query_people(
+            conn,
+            chat_id=_clean(chat),
+            platform=_clean(platform),
+            since=since,
+            until=until,
+            limit=limit,
+        )
+    finally:
+        conn.close()
 
 
 def topic_timeline(
@@ -259,18 +317,24 @@ def build_server(settings: Settings) -> Any:
         mode: str = "hybrid",
         chat: str | None = None,
         sender: str | None = None,
+        platform: str | None = None,
         since: str | None = None,
         until: str | None = None,
         limit: int = 10,
     ) -> dict[str, Any]:
         """Search imported chats for messages matching a natural-language query.
 
+        Inline query syntax works too: from:NAME, chat:NAME, platform:NAME,
+        since:YYYY-MM-DD, until:YYYY-MM-DD, "quoted phrases", and -word to
+        exclude. Filters in the query must agree with the arguments.
+
         Args:
-            query: Words or a question, in Arabic or English.
+            query: Words or a question, in Arabic or English, with optional inline filters.
             mode: "hybrid" (default, keywords and semantics), "fts" (keywords
                 only), or "semantic".
             chat: Only search inside this chat name, as shown by list_chats.
             sender: Only messages from this exact sender name.
+            platform: Only messages from whatsapp, telegram, discord, signal, or slack.
             since: Inclusive start date in YYYY-MM-DD format.
             until: Inclusive end date in YYYY-MM-DD format.
             limit: Maximum number of results, from 1 to 100.
@@ -282,6 +346,7 @@ def build_server(settings: Settings) -> Any:
             mode=mode,
             chat=chat,
             sender=sender,
+            platform=platform,
             since=since,
             until=until,
             limit=limit,
@@ -297,6 +362,50 @@ def build_server(settings: Settings) -> Any:
     def _chat_stats() -> dict[str, Any]:
         """Show database statistics: message, chat, and embedding counts."""
         return run_tool(chat_stats, settings)
+
+    @server.tool(name="message_context")
+    def _message_context(
+        message_id: int,
+        before: int = 2,
+        after: int = 2,
+    ) -> dict[str, Any]:
+        """Show one message with the messages before and after it in the same chat.
+
+        Use an id from a search_chats result to read the surrounding conversation.
+
+        Args:
+            message_id: Message id from a search_chats result.
+            before: Number of earlier messages to include, from 0 to 50.
+            after: Number of later messages to include, from 0 to 50.
+        """
+        return run_tool(message_context, settings, message_id, before=before, after=after)
+
+    @server.tool(name="list_people")
+    def _list_people(
+        chat: str | None = None,
+        platform: str | None = None,
+        since: str | None = None,
+        until: str | None = None,
+        limit: int = PEOPLE_DEFAULT_LIMIT,
+    ) -> dict[str, Any]:
+        """List people in the archive with message counts, chats, and active dates.
+
+        Args:
+            chat: Only count messages from this chat name, as shown by list_chats.
+            platform: Only count messages from whatsapp, telegram, discord, signal, or slack.
+            since: Inclusive start date in YYYY-MM-DD format.
+            until: Inclusive end date in YYYY-MM-DD format.
+            limit: Maximum number of people to return, from 1 to 500.
+        """
+        return run_tool(
+            list_people,
+            settings,
+            chat=chat,
+            platform=platform,
+            since=since,
+            until=until,
+            limit=limit,
+        )
 
     @server.tool(name="topic_timeline")
     def _topic_timeline(
@@ -314,7 +423,7 @@ def build_server(settings: Settings) -> Any:
 
         Args:
             chat: Only use messages from this chat name, as shown by list_chats.
-            platform: Only use messages from whatsapp, telegram, discord, or signal.
+            platform: Only use messages from whatsapp, telegram, discord, signal, or slack.
             since: Inclusive start date in YYYY-MM-DD format.
             until: Inclusive end date in YYYY-MM-DD format.
             gap_hours: Quiet hours between messages before a new topic starts (default 6).

@@ -11,6 +11,8 @@ from pathlib import Path
 from ..models import Message
 
 _ENCODINGS = ("utf-8-sig", "utf-8", "cp1256", "cp1252", "latin-1")
+_DAILY_JSON_RE = re.compile(r"^\d{4}-\d{2}-\d{2}\.json$")
+_SLACK_META_FILES = ("users.json", "channels.json", "groups.json")
 
 
 class BaseImporter(ABC):
@@ -32,6 +34,48 @@ def read_text_auto(path: Path | str) -> str:
     return data.decode("utf-8", errors="replace")
 
 
+def looks_like_slack_dir(path: Path | str) -> bool:
+    """Return True when *path* looks like a Slack export folder."""
+    path = Path(path)
+    if not path.is_dir():
+        return False
+    try:
+        entries = list(path.iterdir())
+    except OSError:
+        return False
+    names = {entry.name.lower() for entry in entries}
+    if any(name in names for name in _SLACK_META_FILES):
+        return True
+    if any(entry.is_file() and _DAILY_JSON_RE.match(entry.name) for entry in entries):
+        return True
+    for entry in entries:
+        if not entry.is_dir():
+            continue
+        try:
+            if any(
+                child.is_file() and _DAILY_JSON_RE.match(child.name)
+                for child in entry.iterdir()
+            ):
+                return True
+        except OSError:
+            continue
+    return False
+
+
+def _looks_like_slack_messages(data: object) -> bool:
+    if not isinstance(data, list):
+        return False
+    for item in data[:20]:
+        if (
+            isinstance(item, dict)
+            and "ts" in item
+            and "date" not in item
+            and ("user" in item or "subtype" in item or "bot_id" in item)
+        ):
+            return True
+    return False
+
+
 def _detect_json_platform(path: Path) -> str:
     try:
         data = json.loads(read_text_auto(path))
@@ -39,6 +83,8 @@ def _detect_json_platform(path: Path) -> str:
         return "telegram"
     if isinstance(data, dict) and isinstance(data.get("channel"), dict) and "messages" in data:
         return "discord"
+    if _looks_like_slack_messages(data):
+        return "slack"
     return "telegram"
 
 
@@ -60,8 +106,15 @@ def _detect_txt_platform(path: Path) -> str:
 
 
 def detect_platform(path: Path | str) -> str:
-    """Guess the platform from the file extension and content."""
+    """Guess the platform from the path extension and content."""
     path = Path(path)
+    if path.is_dir():
+        if looks_like_slack_dir(path):
+            return "slack"
+        raise ValueError(
+            f"Unsupported directory: {path.name}. Import chat export files directly, "
+            "or point to a Slack export folder."
+        )
     suffix = path.suffix.lower()
     if suffix in (".html", ".htm"):
         return "telegram"
@@ -85,5 +138,7 @@ def detect_platform(path: Path | str) -> str:
     if isinstance(data, dict) and "messages" in data:
         return "telegram"
     if isinstance(data, list):
+        if _looks_like_slack_messages(data):
+            return "slack"
         return "telegram"
     return "whatsapp"

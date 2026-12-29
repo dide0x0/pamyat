@@ -158,8 +158,9 @@ def _filter_ids(
     since: str | None,
     until: str | None,
     sender: str | None,
+    platform: str | None = None,
 ) -> set[int]:
-    if not (chat_id or since or until or sender) or not ids:
+    if not (chat_id or since or until or sender or platform) or not ids:
         return set(ids)
     placeholders = ",".join("?" for _ in ids)
     clauses = [f"id IN ({placeholders})"]
@@ -176,6 +177,9 @@ def _filter_ids(
     if sender:
         clauses.append("sender = ?")
         params.append(sender)
+    if platform:
+        clauses.append("platform = ?")
+        params.append(platform)
     rows = conn.execute(
         f"SELECT id FROM messages WHERE {' AND '.join(clauses)}",
         params,
@@ -191,9 +195,10 @@ def search(
     since: str | None = None,
     until: str | None = None,
     sender: str | None = None,
+    platform: str | None = None,
 ) -> list[tuple[int, float]]:
     """Find the ``k`` nearest messages to ``query_vector``."""
-    has_filter = bool(chat_id or since or until or sender)
+    has_filter = bool(chat_id or since or until or sender or platform)
     overfetch = k * 5 + 20 if has_filter else k
     if has_vec(conn) and _vec_table_exists(conn):
         rows = conn.execute(
@@ -205,7 +210,9 @@ def search(
             (pack_vector(query_vector), overfetch),
         ).fetchall()
         if rows:
-            allowed = _filter_ids(conn, [row[0] for row in rows], chat_id, since, until, sender)
+            allowed = _filter_ids(
+                conn, [row[0] for row in rows], chat_id, since, until, sender, platform
+            )
             return [
                 (row[0], float(row[1]))
                 for row in rows
@@ -228,6 +235,9 @@ def search(
         if sender:
             clauses.append("m.sender = ?")
             params.append(sender)
+        if platform:
+            clauses.append("m.platform = ?")
+            params.append(platform)
         rows = conn.execute(
             f"""
             SELECT v.message_id, v.embedding
