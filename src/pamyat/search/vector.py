@@ -143,7 +143,9 @@ def add(conn: sqlite3.Connection, message_id: int, vector: Sequence[float]) -> N
 
 
 def _cosine_distance(a: Sequence[float], b: Sequence[float]) -> float:
-    dot = sum(x * y for x, y in zip(a, b, strict=False))
+    if len(a) != len(b):
+        raise ValueError("Vector dimensions differ: " + str(len(a)) + " vs " + str(len(b)))
+    dot = sum(x * y for x, y in zip(a, b, strict=True))
     norm_a = math.sqrt(sum(x * x for x in a))
     norm_b = math.sqrt(sum(y * y for y in b))
     if norm_a == 0.0 or norm_b == 0.0:
@@ -213,11 +215,15 @@ def search(
             allowed = _filter_ids(
                 conn, [row[0] for row in rows], chat_id, since, until, sender, platform
             )
-            return [
+            filtered = [
                 (row[0], float(row[1]))
                 for row in rows
                 if row[0] in allowed
             ][:k]
+            # With filters, an overfetch can still miss matching rows; fall back
+            # to the exact cosine scan in that case.
+            if not has_filter or len(filtered) >= k:
+                return filtered
 
     # Portable fallback: cosine scan in Python.
     if has_filter:

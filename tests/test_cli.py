@@ -290,6 +290,32 @@ def test_cli_export_csv_header_order_quoting_and_output(tmp_path):
     ]
 
 
+def test_cli_search_rejects_unknown_platform(tmp_path):
+    args = ["--db", str(tmp_path / "p.db")]
+    res = runner.invoke(app, [*args, "search", "hello", "--platform", "nope"])
+    assert res.exit_code != 0
+    assert "Unknown platform" in (res.stdout + res.stderr)
+
+
+def test_cli_export_csv_sanitizes_formula_cells(tmp_path):
+    chat = tmp_path / "chat.txt"
+    chat.write_text(
+        "15/01/2024, 09:12 - =cmd: =1+1\n"
+        "15/01/2024, 09:15 - Sara: +sum(A1)\n"
+        "15/01/2024, 09:16 - @evil: @mention\n",
+        encoding="utf-8",
+    )
+    args = ["--db", str(tmp_path / "p.db")]
+    assert runner.invoke(app, [*args, "import", str(chat), "--chat", "Team"]).exit_code == 0
+    res = runner.invoke(app, [*args, "export", "--chat", "Team", "--format", "csv"])
+    assert res.exit_code == 0, res.output
+    rows = list(csv.reader(__import__("io").StringIO(res.stdout)))
+    assert rows[1][1].startswith("'")
+    assert rows[1][2].startswith("'")
+    assert rows[2][2].startswith("'")
+    assert rows[3][2].startswith("'")
+
+
 def test_cli_export_date_range_all_formats(tmp_path):
     chat = tmp_path / "chat.txt"
     chat.write_text(
