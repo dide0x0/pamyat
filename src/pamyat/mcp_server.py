@@ -253,11 +253,30 @@ def topic_timeline(
 def _format_chat(conn: sqlite3.Connection, chat: str | None, last: int | None) -> list[str]:
     if last is not None and last < 1:
         raise ValueError("last must be at least 1.")
-    rows = iter_messages(conn, chat_id=chat)
+    max_rows = 100_000
+    if last is not None:
+        query = (
+            "SELECT * FROM messages " + ("WHERE chat_id = ? " if chat else "")
+            + "ORDER BY timestamp DESC, id DESC LIMIT ?"
+        )
+        params: list[object] = []
+        if chat:
+            params.append(chat)
+        params.append(last)
+        rows = list(conn.execute(query, params).fetchall())
+        rows.reverse()
+    else:
+        query = (
+            "SELECT * FROM messages " + ("WHERE chat_id = ? " if chat else "")
+            + "ORDER BY timestamp, id LIMIT ?"
+        )
+        params = []
+        if chat:
+            params.append(chat)
+        params.append(max_rows)
+        rows = conn.execute(query, params).fetchall()
     if not rows:
         raise ValueError("No messages. Import a chat first with pamyat import.")
-    if last:
-        rows = rows[-last:]
     return ollama_client.format_messages(rows)
 
 

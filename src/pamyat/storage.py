@@ -36,18 +36,31 @@ def _migrate_fts(conn: sqlite3.Connection) -> None:
             "CREATE VIRTUAL TABLE messages_fts USING fts5("
             "text, sender, chat_id, stems, tokenize='unicode61 remove_diacritics 2')"
         )
-        rows = conn.execute("SELECT id, text, sender, chat_id FROM messages").fetchall()
-        for row in rows:
-            conn.execute(
-                "INSERT INTO messages_fts(rowid, text, sender, chat_id, stems) "
-                "VALUES (?, ?, ?, ?, ?)",
+        cursor = conn.execute("SELECT id, text, sender, chat_id FROM messages")
+        batch: list[tuple[object, ...]] = []
+        batch_size = 500
+        for row in cursor:
+            batch.append(
                 (
                     row["id"],
                     normalize_for_search(row["text"]),
                     normalize_for_search(row["sender"]),
                     normalize_for_search(row["chat_id"]),
                     stem_text(row["text"]),
-                ),
+                )
+            )
+            if len(batch) >= batch_size:
+                conn.executemany(
+                    "INSERT INTO messages_fts(rowid, text, sender, chat_id, stems) "
+                    "VALUES (?, ?, ?, ?, ?)",
+                    batch,
+                )
+                batch.clear()
+        if batch:
+            conn.executemany(
+                "INSERT INTO messages_fts(rowid, text, sender, chat_id, stems) "
+                "VALUES (?, ?, ?, ?, ?)",
+                batch,
             )
         conn.commit()
     except sqlite3.Error:

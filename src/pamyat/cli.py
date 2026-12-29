@@ -711,11 +711,28 @@ def summarize_cmd(
     settings = _settings(ctx)
     conn = connect(settings.db_path)
     try:
-        rows = iter_messages(conn, chat_id=chat)
+        if last:
+            query = (
+                "SELECT * FROM messages " + ("WHERE chat_id = ? " if chat else "")
+                + "ORDER BY timestamp DESC, id DESC LIMIT ?"
+            )
+            params: list[object] = []
+            if chat:
+                params.append(chat)
+            params.append(last)
+            rows = list(conn.execute(query, params).fetchall())
+            rows.reverse()
+        else:
+            query = (
+                "SELECT * FROM messages " + ("WHERE chat_id = ? " if chat else "")
+                + "ORDER BY timestamp, id LIMIT 100000"
+            )
+            params = []
+            if chat:
+                params.append(chat)
+            rows = conn.execute(query, params).fetchall()
         if not rows:
             _fail("No messages. Import a chat first with pamyat import.")
-        if last:
-            rows = rows[-last:]
         lines = ollama_client.format_messages(rows)
         chosen_model = model or settings.ollama_model
         try:
@@ -751,11 +768,28 @@ def tasks_cmd(
     settings = _settings(ctx)
     conn = connect(settings.db_path)
     try:
-        rows = iter_messages(conn, chat_id=chat)
+        if last:
+            query = (
+                "SELECT * FROM messages " + ("WHERE chat_id = ? " if chat else "")
+                + "ORDER BY timestamp DESC, id DESC LIMIT ?"
+            )
+            params: list[object] = []
+            if chat:
+                params.append(chat)
+            params.append(last)
+            rows = list(conn.execute(query, params).fetchall())
+            rows.reverse()
+        else:
+            query = (
+                "SELECT * FROM messages " + ("WHERE chat_id = ? " if chat else "")
+                + "ORDER BY timestamp, id LIMIT 100000"
+            )
+            params = []
+            if chat:
+                params.append(chat)
+            rows = conn.execute(query, params).fetchall()
         if not rows:
             _fail("No messages. Import a chat first with pamyat import.")
-        if last:
-            rows = rows[-last:]
         lines = ollama_client.format_messages(rows)
         try:
             tasks = ollama_client.extract_tasks(

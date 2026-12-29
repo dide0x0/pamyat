@@ -53,7 +53,7 @@ def embed_pending(
         backend=embedder.name,
         model=getattr(embedder, "model_name", embedder.name),
     )
-    rows = conn.execute(
+    cursor = conn.execute(
         """
         SELECT m.id, m.sender, m.text
         FROM messages m
@@ -61,14 +61,20 @@ def embed_pending(
         WHERE v.message_id IS NULL
         ORDER BY m.id
         """
-    ).fetchall()
+    )
     total = 0
-    for start in range(0, len(rows), batch_size):
-        chunk = rows[start : start + batch_size]
+    while True:
+        chunk = cursor.fetchmany(batch_size)
+        if not chunk:
+            break
         texts = [f"{row['sender']}: {row['text']}" for row in chunk]
         vectors = embedder.embed(texts)
-        for row, vector in zip(chunk, vectors, strict=False):
-            vector_store.add(conn, row["id"], vector)
+        vector_store.add_many(
+            conn,
+            [row["id"] for row in chunk],
+            list(vectors),
+            batch_size=batch_size,
+        )
         conn.commit()
         total += len(chunk)
     return total
