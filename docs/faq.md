@@ -14,10 +14,11 @@ multi-line messages. The file must be exported **without** media for the text to
 ### How do I export from Telegram?
 
 Use Telegram Desktop: Settings → Advanced → Export Telegram data → select "Chats" →
-format JSON. Then run:
+format JSON or HTML. Both work for exported chats. Then run:
 
 ```bash
 pamyat import result.json
+pamyat import messages.html
 ```
 
 ### How do I export from Discord?
@@ -46,13 +47,14 @@ to the previous message.
 
 ### Why does search not find a word with a different form?
 
-The FTS index normalizes diacritics and common letter variants (أ/ا، ى/ي، ة/ه) and expands
+The FTS index normalizes diacritics and common letter variants (أ/ا، ى/ي، ة/ه), expands
 common dialect words and phrases ("ابغى" → "أريد", "اللي" → "الذي", "شلون" → "كيف", "شو" → "ماذا"),
-but it does not reduce words to a stem. Ambiguous words such as `إيه` ("yes") and `هواية` ("hobby")
-stay literal instead of expanding. For example, "التقرير" and "تقرير" are different
-words for the keyword index. The semantic index (with `pamyat embed` and the `semantic`
-extra) handles meaning better. Semantic search works fully offline after the model is
-downloaded once.
+and stores a light stem for each Arabic word. Common prefixes and suffixes are stripped, so
+"التقرير" and "تقرير" match, as do "المعلمين" and "معلمة". Ambiguous words such as `إيه`
+("yes") and `هواية` ("hobby") stay literal instead of expanding. Stems are conservative:
+words that only share letters but have different roots, such as "كتاب" and "كتب", stay
+separate. The semantic index (with `pamyat embed` and the `semantic` extra) handles meaning
+better. Semantic search works fully offline after the model is downloaded once.
 
 ### How do I limit search to a date range?
 

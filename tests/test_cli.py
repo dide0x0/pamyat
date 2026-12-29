@@ -213,7 +213,9 @@ def test_export_output_option_writes_file_and_skips_on_error(tmp_path):
     assert '"chat": "Team"' in json_out.read_text(encoding="utf-8")
 
     missing_out = tmp_path / "should_not_exist.json"
-    bad = runner.invoke(app, [*args, "export", "--chat", "NoSuchChat", "--output", str(missing_out)])
+    bad = runner.invoke(
+        app, [*args, "export", "--chat", "NoSuchChat", "--output", str(missing_out)]
+    )
     assert bad.exit_code == 1
     assert not missing_out.exists()
 

@@ -25,7 +25,7 @@ One file: `pamyat.db` (default in `~/.pamyat/`).
 | Table | Purpose |
 |---|---|
 | `messages` | Original messages + unique fingerprint + indexes on `chat_id` and `timestamp` |
-| `messages_fts` | FTS5 on text, sender, and chat after Arabic normalization |
+| `messages_fts` | FTS5 on text, sender, chat, and light stems after Arabic normalization |
 | `message_vectors` | Portable copy of the vectors (BLOB float32) |
 | `vec_messages` | `vec0` table from `sqlite-vec` when available (created automatically) |
 | `meta` | Vector dimension, backend, and model name |
@@ -39,6 +39,8 @@ FTS5 with `remove_diacritics 2` removes diacritics, but it does not unify "أح�
 - Lowercase letters.
 
 The query is built from normalized words in quotes joined by `OR`, ranked by `bm25()`. Before building it, a small curated table maps common dialect words and phrases to their standard equivalents (`ابغى` → `أريد`, `اللي` → `الذي`, `شلون` → `كيف`, `شو` → `ماذا`, `وش صار` → `ماذا حدث`). Ambiguous words such as `ابي`, `إيه`, and `هواية` are left literal because they also match other common meanings (`أبي`, "yes", "hobby"). The expansion happens at query time only, so stored messages and embeddings do not change and no re-import is needed.
+
+Each FTS row also stores a light stem in a `stems` column (`textnorm.stem_arabic_token`). The definite article `ال` and common suffixes (`ات`, `ون`, `ين`, `ها`, `هم`, `نا`, `كم`, `تم`, `تن`, `ة`, and short pronoun endings) are stripped conservatively. Queries search both the normalized text and the stems, so "التقرير" and "تقرير" match. Tokens already covered by a phrase expansion stay whole, so "وش صار" does not also match a lone "صار". Older databases get the `stems` column and a repopulated FTS table automatically on connect (`storage._migrate_fts`).
 
 ### Why two vector tables?
 
@@ -88,7 +90,7 @@ The embedded text is `"{sender}: {text}"` so that searches like "وعود أحم
 ## Import
 
 - **WhatsApp:** automatic detection of the Android format (`date - sender: text`) and the iOS format (`[date] sender: text`). It supports `ص/م` and `AM/PM`, seconds, and multiple date formats, joins following lines as a continuation of the previous message, and skips system messages.
-- **Telegram:** Desktop JSON (a list of messages or an object with `messages`), plain text or a list of parts, skips service messages and messages with no text.
+- **Telegram:** Desktop JSON (a list of messages or an object with `messages`), plain text or a list of parts, skips service messages and messages with no text. Desktop HTML exports (`messages.html`) are also parsed: service messages are skipped, `joined` messages reuse the previous sender, `<br>` becomes a newline, HTML entities are unescaped, and the chat name comes from `<title>` (or `--chat`).
 - **Discord:** DiscordChatExporter JSON. A JSON file with a `channel` object next to `messages` is detected as Discord instead of Telegram. Keeps `Default` and `Reply` messages with text, uses the author's nickname when present (falling back to the username), and skips system events and attachment-only messages.
 - **Signal:** Signal Desktop plain-text export (`[YYYY-MM-DD, HH:MM:SS] Sender: text`). A `.txt` file whose first lines match that header is detected as Signal instead of WhatsApp. Joins following lines as a continuation of the previous message and skips system lines without a sender.
 - **Fingerprint:** SHA-256 over `(platform, chat_id, sender, timestamp, text)`. Re-importing does not repeat messages.
@@ -120,5 +122,5 @@ The embedding model is loaded once per server process and reused across searches
 
 ## Growth direction
 
-- Desktop interface: Tauri v2 + `tauri-plugin-sql` reads the same SQLite file.
-- OCR: an optional stage before import that generates text from images.
+- OCR: an optional local-only stage before import that extracts text from screenshots. See [design-arabic-ocr.md](design-arabic-ocr.md).
+- A desktop shell is not planned for now (Tauri v2 was closed as not planned in #41).

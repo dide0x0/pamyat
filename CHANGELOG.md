@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.7.0 - 2026-12-29
+
+- Telegram Desktop HTML exports (`messages.html`) now import alongside JSON, with automatic format detection, service-message skipping, joined-message sender reuse, `<br>` line breaks, HTML entity decoding, and chat name from `<title>` (#29, #39).
+- Keyword search now stores and queries a light Arabic stem for every word, so forms such as "التقرير" and "تقرير" match in both directions, and "المعلمين" matches "معلمة" (#32, #39). Older databases are migrated automatically on the next run.
+- Phrase expansions stay whole: "وش صار" no longer also matches a lone "صار" through stemming. Query tokens that are already stems also search the stems column, so searching "تقرير" finds "التقرير".
+- CI now runs the test suite on Windows with Python 3.11–3.13 (#37, thanks @trydavidqix), and GitHub Actions are pinned to full commit SHAs.
+- New MCP setup guide for Cursor and Claude Desktop in `docs/mcp.md` (#36, thanks @MalcolmChen97); the install command now uses `pip install "pamyat[mcp]"`.
+- New troubleshooting guide in `docs/troubleshooting.md` (#30, #38) and corrected README, Arabic README, FAQ, and architecture docs for Telegram HTML, stemming, command names, and MCP tools.
+- `docs/design-arabic-ocr.md` rewritten as a local-only design note; cloud OCR options were removed.
+- Added tests for Telegram HTML exports, Arabic stemming, and the FTS `stems` migration (80 tests total).
+- Added a Dependabot config and attach the wheel and sdist to GitHub releases automatically.
+
 ## 0.6.2 - 2026-12-27
 
 - `pamyat --version` now reports the installed version. The 0.6.1 wheel reported `0.6.0` because `__version__` was not bumped with `pyproject.toml`.

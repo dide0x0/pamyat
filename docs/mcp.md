@@ -5,7 +5,7 @@
 ## Install the MCP extra
 
 ```bash
-pip install "pamyat[mcp] @ https://github.com/dide0x0/pamyat/releases/latest/download/pamyat-0.6.0-py3-none-any.whl"
+pip install "pamyat[mcp]"
 ```
 
 From a source checkout:

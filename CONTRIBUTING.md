@@ -35,9 +35,13 @@ pytest
 4. Add a small sample in the tests (no real personal data).
 5. Update the features table in `README.md`.
 
-## Good first issues
+## Ideas for a first contribution
 
-- **Tauri interface:** a small start that shows `search` and `chats`.
+Good first issues are opened with the `good first issue` label when available. If none are open, these are useful places to start:
+
+- Add a test or fixture for a chat export edge case (no real personal data).
+- Improve the docs for a workflow you use, such as exporting from Telegram as HTML or connecting an MCP client.
+- Try `pamyat demo` and report a confusing message or a missing error hint.
 
 ## Reporting a bug
 

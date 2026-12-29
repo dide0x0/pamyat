@@ -1,7 +1,7 @@
 # Design: Arabic OCR for chat screenshots
 
-> Design only — no code. Tracks issue #40 (and #33).
-> Status: draft. 100% local by default.
+> Design note only — no code is implemented yet.
+> Status: proposed, not scheduled. 100% local: no cloud OCR.
 
 ## Goal
 
@@ -11,15 +11,16 @@ images off the device.
 
 ## Non-goals
 
-- No cloud OCR by default (opt-in only, explicit flag).
-- No perfect layout reconstruction; best-effort text.
+- No cloud OCR, no network calls, and no optional extra that uploads images.
+  This matches the project's privacy promise and `CONTRIBUTING.md`.
+- No perfect layout reconstruction; best-effort text only.
 - No handwriting recognition in v1.
 
 ## Open questions (from issue #40) — decisions
 
 | Question | Decision |
 |---|---|
-| Engine | Pluggable; Surya as the high-accuracy extra, Tesseract as the always-available CPU fallback (see §Engine). |
+| Engine | Pluggable local engines: Tesseract as the always-available CPU fallback, Surya as an optional high-accuracy extra, and Apple Vision on macOS behind an extra. |
 | Output format | Plain text to stdout by default; new `screenshot` importer for files. Reusing the WhatsApp `.txt` format is supported via `--format whatsapp` for compatibility, but is not the default because OCR cannot recover real timestamps/senders reliably. |
 | Bubble detection / sender | Deferred to v2; v1 treats the whole image (or each detected text block) as one message. |
 | Timestamps | From file mtime or EXIF `DateTimeOriginal`; if absent, require `--date`. Never fabricate. |
@@ -27,34 +28,26 @@ images off the device.
 
 ## Engine selection
 
-Accuracy numbers below are from a verified benchmark of **printed Arabic pages**
-(source: arelion.dev/arabic-ocr, tested 2026-10-07, updated 2026-11-30).
-Chat screenshots are digital captures, not printed pages; these numbers are
-**indicative only** and must be re-measured on a screenshot set before any
-accuracy claim is published (see §Testing).
+Every engine runs on the local machine. Accuracy on Arabic chat screenshots
+depends on the engine and on image quality, so measure it on a screenshot set
+before publishing any accuracy claim.
 
-| Engine | CER on 44 real pages | Seconds / page | Device | License / cost |
-|---|---|---|---|---|
-| Surya 0.22 | 3.9% | 14.7 | GPU (≈2 GB) | Free for research, personal use, and startups under $5M funding/revenue (verify before redistribution) |
-| Apple Live Text | 5.0% | 0.3 | Apple Neural Engine | macOS/iOS only |
-| Apple Vision | 8.1% | 0.5 | Apple Neural Engine | macOS/iOS only |
-| EasyOCR 1.7 | 18.7% | 3.6 | CPU/GPU | Open source |
-| Tesseract 5.5 (ara) | 19.7% | 0.8 | CPU | Open source |
-| PaddleOCR 3.7 | 33.5% | 16.0 | CPU/GPU | Open source |
+| Engine | Runs on | License / notes |
+|---|---|---|
+| Tesseract 5 (`ara`) | CPU, all platforms | Open source (Apache-2.0); needs the system binary and `tesseract-lang` |
+| Surya | GPU preferred | Check the license terms before use or redistribution; heavier install (torch) |
+| Apple Vision / Live Text | macOS | Platform only, behind an extra |
+| EasyOCR / PaddleOCR | CPU or GPU | Optional third engines; not recommended defaults for Arabic |
 
 ### Recommendation
 
-- **High-accuracy extra** (`pamyat[ocr]`): Surya. Best CER on Arabic print (3.9%),
-  but needs a GPU to be practical and a heavier install.
-- **Always-available fallback**: Tesseract (`ara` + `ara+eng` for mixed text).
-  CPU-only, fast (0.8 s/page), small dependency, works everywhere.
+- **Always-available fallback** (`pamyat[ocr-tesseract]`): Tesseract (`ara` +
+  `ara+eng` for mixed text). CPU-only, small dependency, works everywhere.
+- **High-accuracy extra** (`pamyat[ocr]`): Surya, when a usable GPU is present.
+  Still fully local at runtime.
 - **Platform-only bonus**: Apple Vision / Live Text on macOS, behind a flag.
   Not the default because it is not portable.
-- **Optional cloud extra** (`pamyat[ocr-cloud]`): Gemini 3.x Flash ≈ 0.3 cents/page
-  (verified source: arelion.dev/arabic-ocr). Off by default; requires an explicit
-  flag and network; images leave the device.
-- PaddleOCR / EasyOCR remain optional third engines for users who already have
-  them; they are not recommended defaults for Arabic.
+- No cloud engine.
 
 ### Auto-selection order
 
@@ -75,7 +68,7 @@ accuracy claim is published (see §Testing).
   `[date, time] Sender: text` lines using `--date` / file mtime; clearly marked
   as synthetic.
 - `--date YYYY-MM-DD` (optional; defaults to file mtime).
-- `--engine {auto,surya,tesseract,apple,cloud}` (default `auto`).
+- `--engine {auto,tesseract,surya,apple}` (default `auto`).
 - Exit non-zero with a readable message if no engine is available.
 
 ### `screenshot` importer
@@ -85,7 +78,7 @@ accuracy claim is published (see §Testing).
 - `timestamp` = EXIF `DateTimeOriginal` → file mtime → `--date` → error.
 - `sender` = `OCR` (v1); bubble-based attribution is v2.
 - `text` = normalized via the existing `normalize_for_search` (Arabic
-  normalization + stemming already in `textnorm.py`).
+  normalization in `textnorm.py`).
 - `fingerprint` = SHA-256(image bytes) + engine + engine version, so re-import
   is idempotent.
 
@@ -111,7 +104,6 @@ Best-effort, heuristic only:
 - Cache results by `SHA-256(image) + engine + version` in a small SQLite table
   (`ocr_cache`) to skip re-runs.
 - Limit parallelism to CPU count / 2 for CPU engines; GPU engines run serially.
-- Typical cost: Surya ≈ 15 s/page on an Apple M5 Pro (verified); Tesseract ≈ 0.8 s/page (verified, scans).
 
 ## Accuracy targets
 
@@ -119,43 +111,32 @@ Best-effort, heuristic only:
   transcription.
 - Target (v1): ≤ 10% CER on clean digital screenshots of Arabic chat UI for the
   chosen default engine on the user's machine.
-- Surya 3.9% / Tesseract 19.7% are verified on **printed pages only**
-  (UNVERIFIED for the screenshot domain until measured).
 - Low-confidence results (engine confidence < 0.8, or empty output) are flagged
   in the imported message metadata.
-
-## Cost (per 1,000 images)
-
-| Engine | Cost | Notes |
-|---|---|---|
-| Surya (local) | $0 (weights free under the stated license terms) | Needs GPU; ≈ 15 s/page (verified, scans) |
-| Tesseract (local) | $0 | CPU; ≈ 0.8 s/page (verified, scans) |
-| Apple Vision (local, macOS) | $0 | ≈ 0.5 s/page (verified, scans) |
-| Gemini 3.8 Flash (cloud, opt-in) | ≈ $3 | 0.3 cents/page (verified) |
-| Azure Document Intelligence (cloud, opt-in) | ≈ $10 | UNVERIFIED — seen in search results, not read in full this session |
+- No accuracy number should be published until it is measured on a committed
+  set of synthetic Arabic screenshots.
 
 ## Privacy
 
-- No network access in the default path.
-- Cloud engines are a separate optional extra and require an explicit flag;
-  the user is warned that images leave the device.
-- OCR results are stored locally in the existing SQLite database.
+- No network access in any OCR path.
+- Images and OCR results stay on the device; extracted text is stored in the
+  existing SQLite database.
 
 ## Dependencies
 
 - Core install stays light: no OCR dependency by default.
 - `pamyat[ocr]` → Surya (+ torch). Heavy; documented.
 - `pamyat[ocr-tesseract]` → pytesseract wrapper (still needs the system binary).
-- `pamyat[ocr-cloud]` → http client for the chosen cloud provider.
 - Tesseract system binary is documented as a prerequisite, not auto-installed.
 
 ## Storage changes (design only)
 
 - New table `ocr_cache(image_sha256, engine, engine_version, text, created_at)`.
 - New importer `screenshot` registered alongside `telegram`, `whatsapp`, etc.
-- `messages.source = 'screenshot'`.
-- No changes to FTS schema; extracted text flows through existing
-  `normalize_for_search` and `messages_fts`.
+- Message `platform` = `screenshot`.
+- Extracted text flows through the existing `normalize_for_search` and
+  `stem_text` pipeline into `messages_fts` (including the `stems` column); no
+  FTS schema changes are needed.
 
 ## Testing
 
@@ -170,20 +151,16 @@ Best-effort, heuristic only:
 
 ## Risks and limitations
 
-- Benchmark numbers are for **printed pages**, not chat screenshots; treat as
-  indicative (UNVERIFIED for the screenshot domain).
-- Surya license terms must be re-checked before any redistribution or hosted use.
-- GPU availability varies; CPU fallback (Tesseract) is much less accurate on
-  photos (38.1% CER on single-page photos in the verified benchmark).
+- No public benchmark for Arabic chat screenshots is known; measure on your own
+  synthetic set before making claims.
+- Surya license terms must be checked before any redistribution or hosted use.
+- GPU availability varies; the CPU fallback (Tesseract) is less accurate on
+  photos than on clean digital screenshots.
 - Bubble/sender attribution and timestamp recovery from UI are hard; v1 keeps
   them minimal and honest.
 
-## Sources (verified in this session)
+## References
 
-- arelion.dev/arabic-ocr — "Arabic OCR in the UAE: 14 engines, Gemini first on
-  scans", Antonin Ribeaud, published 2026-10-07, updated 2026-11-30. Read via
-  `read_url` on 2026-12-28. Provides the CER/speed/license numbers above.
-- arelion.dev/guides/surya-ocr-arabic — Surya on Arabic (referenced; not read
-  in full this session) — CLAIMED until read.
-- Cloud cost (Azure DI ≈ $10/1,000) — CLAIMED/UNVERIFIED (seen in search
-  results only).
+- [arelion.dev/arabic-ocr](https://arelion.dev/arabic-ocr) — third-party
+  benchmark of printed Arabic pages, not chat screenshots. Treat its numbers as
+  indicative and re-measure before using them in project docs.

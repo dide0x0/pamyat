@@ -56,7 +56,7 @@ pamyat search --chat "فريق العمل"
 ```
 httpx.ConnectError: [Errno 111] Connection refused
 ```
-when running `summarize` or `extract-tasks`.
+when running `pamyat summarize` or `pamyat tasks`.
 
 **Cause:** Ollama is not running, or it listens on a different port.
 
@@ -80,13 +80,10 @@ MCP support is not installed. Install it with: pip install 'pamyat[mcp]'
 pip install 'pamyat[mcp]'
 ```
 
-## Import fails on a Telegram HTML export
+## Telegram HTML export imports no messages
 
-**Symptom:**
-```
-json.decoder.JSONDecodeError: Expecting value: line 1 column 1
-```
+**Symptom:** `pamyat import messages.html` prints `messages.html: 0 new, 0 duplicates.`
 
-**Cause:** `pamyat import` expects `result.json`. HTML exports are not supported yet (see issue #29).
+**Cause:** The HTML file has no text messages the importer recognizes (service events and media-only messages are skipped on purpose), or it is not a Telegram Desktop chat export. Telegram HTML exports are supported alongside JSON (see [FAQ](faq.md)).
 
-**Fix:** Export from Telegram Desktop as JSON: Settings → Advanced → Export Telegram data → format JSON. Then run `pamyat import result.json`.
+**Fix:** Export from Telegram Desktop: Settings → Advanced → Export Telegram data → select "Chats" → format JSON or HTML. Open the chat's `messages.html` (or `result.json`) and check that it contains text messages, then run `pamyat import messages.html --chat "Chat name"`.

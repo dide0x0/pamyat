@@ -16,21 +16,27 @@ and the one-time embedding model download.
 - Entry points: `src/pamyat/cli.py`, plus `mcp_server.py` for the MCP server.
 - Tests: `pytest`, no network, no Ollama, no `sqlite-vec` needed.
 
-## State at 0.6.0
+## State at 0.7.0
 
-- Four importers: WhatsApp `.txt`, Telegram `.json`, Discord, Signal.
+- Four importers: WhatsApp `.txt`, Telegram `.json` and `.html`, Discord JSON,
+  Signal `.txt`.
 - Search: `fts`, `semantic`, and `hybrid` (RRF), with `--chat`, `--platform`,
-  `--sender`, `--since`, `--until`.
+  `--sender`, `--since`, `--until`. Keyword search normalizes Arabic spelling,
+  expands dialect words and phrases, and uses light Arabic stemming (`stems`
+  column in FTS, auto-migrated for older databases).
 - `topics`, `export` (md/json/csv), `summarize`, `tasks`, `chats`, `stats`,
-  `doctor`, `demo`, `mcp`.
-- CI runs the tests on Linux with Python 3.11, 3.12, 3.13, plus a job with the
-  `mcp` extra. Both jobs are required by habit, not enforced by a branch rule.
+  `doctor`, `demo`, `mcp`, `--version`.
+- CI runs the tests on Linux and Windows with Python 3.11, 3.12, 3.13, plus an
+  `mcp` job on Ubuntu 3.13. The seven jobs are required status checks on `main`;
+  Actions are pinned to full commit SHAs.
 - Releases: tag `vX.Y.Z`, notes in `CHANGELOG.md`, then publish a GitHub release.
-  `.github/workflows/publish.yml` builds and uploads to PyPI through the Trusted
-  Publisher registered for `pamyat` (owner `dide0x0`, repo `pamyat`, workflow
-  `publish.yml`, environment `pypi`). No token is stored. 0.6.1 was the first
-  release published this way.
-- Known gaps: Arabic OCR for screenshots and a desktop interface.
+  `.github/workflows/publish.yml` builds the sdist and wheel, attaches them to the
+  GitHub release, and uploads to PyPI through the Trusted Publisher registered for
+  `pamyat` (owner `dide0x0`, repo `pamyat`, workflow `publish.yml`, environment
+  `pypi`). No token is stored. The `pypi` environment is restricted to `v*` tags.
+- Known gaps: Arabic OCR for screenshots is a design note only
+  (`docs/design-arabic-ocr.md`). A desktop interface is not planned (Tauri v2 was
+  closed as not planned in #41).
 
 ## Making a release
 
@@ -39,8 +45,9 @@ and the one-time embedding model download.
 2. Add a `CHANGELOG.md` section with the date and the user-visible changes.
 3. Run `pytest` and `ruff check .` locally.
 4. Commit, tag `vX.Y.Z`, push the tag, then publish a GitHub release from it.
-5. The release triggers `publish.yml`, which uploads to PyPI. Confirm the
-   `publish` job went green and that the version shows on pypi.org/project/pamyat/.
+5. The release triggers `publish.yml`, which builds the distributions, attaches
+   them to the release, and uploads to PyPI. Confirm the `build` and `publish`
+   jobs went green and that the version shows on pypi.org/project/pamyat/.
    Only if the publisher is missing, fall back to `python -m build` and attach the
    wheel and sdist to the release by hand.
 
@@ -83,9 +90,9 @@ step 2, it does not depend on one account at all.
 
 ## Open work, in the order I would do it
 
-1. A Windows CI job: the importers are tested for CRLF and path handling by hand
-   right now.
-3. Arabic OCR for screenshots, if the model story becomes simple enough.
-4. A small desktop shell, only if it does not add a second source of truth.
-
-Smaller, well-scoped tasks are labeled `good first issue` in the issues list.
+1. Arabic OCR for screenshots, if a local-only engine setup becomes simple enough
+   (design note: `docs/design-arabic-ocr.md`).
+2. More Telegram HTML tests and fixtures from redacted real exports (media
+   captions, replies, forwarded messages) when users share samples.
+3. Smaller, well-scoped tasks are opened as issues and labeled `good first issue`
+   when available. There are none open at the moment.

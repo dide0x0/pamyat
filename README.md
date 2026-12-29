@@ -37,11 +37,11 @@ pamyat demo
 
 | Feature | Description |
 |---|---|
-| Flexible import | WhatsApp `.txt` (Android and iOS, Arabic/English, multi-line messages), Telegram `.json`, Discord (DiscordChatExporter JSON), and Signal Desktop `.txt` |
+| Flexible import | WhatsApp `.txt` (Android and iOS, Arabic/English, multi-line messages), Telegram `.json` and `.html`, Discord (DiscordChatExporter JSON), and Signal Desktop `.txt` |
 | Hybrid search | FTS5 (BM25) + vectors (`sqlite-vec` or a portable fallback) + RRF fusion; optional `--since` / `--until` date range and `--sender` in every mode |
 | Topic timeline | `pamyat topics` splits each chat into bursts separated by quiet gaps and labels every topic with keywords, participants, message count, and its first message; optional `--chat`, `--platform`, `--since` / `--until`, `--gap`, and `--limit` |
 | Natural language search | "موعد السفر" or "وعود أحمد" with context, date, and sender |
-| Arabic dialects | Keyword search expands common dialect words and phrases ("ابغى" → "أريد", "شلون" → "كيف", "وين" → "أين", "شو" → "ماذا") |
+| Arabic search | Normalizes letter variants and diacritics, expands common dialect words and phrases ("ابغى" → "أريد", "شلون" → "كيف", "وين" → "أين", "شو" → "ماذا"), and applies light stemming so "التقرير" and "تقرير" match |
 | Arabic summaries | Through local Ollama (`granite3.2:8b`) with fixed, skimmable Arabic sections |
 | Commitment extraction | "Who promised what and when" as a structured JSON array |
 | 100% local | No network except `localhost` for Ollama, and `pamyat doctor` checks that |
@@ -84,7 +84,7 @@ It imports two sample chats (WhatsApp and Telegram), builds the index, and print
 
 **WhatsApp:** From the app: open the chat → menu → "More" → "Export chat" → "Without media". You get a `.txt` file.
 
-**Telegram (Telegram Desktop):** Settings → Privacy and Security → "Export my data" → select "Chats" → JSON. You get a `result.json` file.
+**Telegram (Telegram Desktop):** Settings → Advanced → "Export Telegram data" → select "Chats" → JSON or HTML. You get a `result.json` or `messages.html` file; both work.
 
 **Discord:** Use [DiscordChatExporter](https://github.com/Tyrrrz/DiscordChatExporter) (GUI or CLI) to export a channel as JSON. You get a `.json` file.
 
@@ -93,6 +93,7 @@ It imports two sample chats (WhatsApp and Telegram), builds the index, and print
 ```bash
 pamyat import chat.txt
 pamyat import result.json --chat "فريق العمل"
+pamyat import messages.html --chat "فريق العمل"
 pamyat import general.json --platform discord
 pamyat import signal-chat.txt
 pamyat import *.txt --platform whatsapp
@@ -136,7 +137,7 @@ pip install "pamyat[mcp]"
 pamyat mcp
 ```
 
-`pamyat mcp` runs an MCP server over stdio that exposes Память's index to local agents (Claude Desktop, Cursor, Continue, and other MCP clients). It provides `search_chats`, `list_chats`, `get_chat_messages`, `get_message_context`, `summarize_chat`, `extract_commitments`, and `get_stats`.
+`pamyat mcp` runs an MCP server over stdio that exposes Память's index to local agents (Claude Desktop, Cursor, Continue, and other MCP clients). It provides `search_chats`, `list_chats`, `chat_stats`, `topic_timeline`, `summarize_chat`, and `extract_tasks`.
 
 Configure your client to run `pamyat mcp` (or `python -m pamyat.mcp_server`). See `docs/mcp.md` for the exact setup snippets.
 
@@ -144,7 +145,7 @@ Configure your client to run `pamyat mcp` (or `python -m pamyat.mcp_server`). Se
 
 1. **Import** — messages are stored in a SQLite file (`~/.pamyat/pamyat.db` by default, or `--db`).
 2. **Normalization** — Arabic spelling variants and diacritics are normalized before indexing, so "موعد" and "مَوعد" match.
-3. **FTS5** — keyword search with BM25 ranking, with Arabic synonym and dialect expansion.
+3. **FTS5** — keyword search with BM25 ranking, Arabic synonym and dialect expansion, and light stemming.
 4. **Vectors** — optional semantic search through `sqlite-vec` or a portable fallback.
 5. **Fusion** — hybrid search combines FTS5 and vectors with Reciprocal Rank Fusion (RRF).
 6. **Summaries** — through a local Ollama instance, with fixed skimmable Arabic sections.
@@ -154,17 +155,18 @@ Configure your client to run `pamyat mcp` (or `python -m pamyat.mcp_server`). Se
 | Command | Description |
 |---|---|
 | `pamyat import <file>` | Import a chat export |
+| `pamyat embed` | Build the semantic index |
 | `pamyat search <query>` | Search messages |
 | `pamyat topics` | Show topic bursts over time |
-| `pamyat summarize <chat>` | Summarize a chat |
-| `pamyat commitments <chat>` | Extract commitments |
-| `pamyat export` | Export messages to CSV or JSON |
-| `pamyat embed` | Build the semantic index |
+| `pamyat export` | Export messages to Markdown, JSON, or CSV |
+| `pamyat summarize --chat <name>` | Summarize a chat with local Ollama |
+| `pamyat tasks --chat <name>` | Extract commitments and promises with local Ollama |
 | `pamyat chats` | List imported chats |
+| `pamyat stats` | Show database statistics |
 | `pamyat doctor` | Check the environment |
 | `pamyat demo` | Run a demo with sample chats |
 | `pamyat mcp` | Start an MCP server for local agents |
-| `pamyat db-path` | Print the database path |
+| `pamyat --version` | Print the installed version |
 
 ## Configuration
 
@@ -232,18 +234,17 @@ pamyat/
 - [x] Sender filter, CSV export, and export `--since`/`--until` date filters
 - [x] MCP server to use Память from local agents
 - [x] Topic timeline
-- [ ] Arabic OCR for screenshots (optional)
-- [ ] Tauri v2 desktop interface
-- [ ] PyPI release
+- [x] Telegram HTML exports and light Arabic stemming; Windows CI
+- [x] PyPI release and Trusted Publishing
+- [ ] Arabic OCR for screenshots (optional; design only, see [docs/design-arabic-ocr.md](docs/design-arabic-ocr.md))
+- Dropped: Tauri v2 desktop interface (closed as not planned in #41)
 
 ## Contributing
 
-Contributions are welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md).
-Look for open [good first issues](https://github.com/dide0x0/pamyat/labels/good%20first%20issue), or open a discussion with an idea for search, summaries, or a new importer.
+Contributions are welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md), then open an issue or a discussion with an idea for search, summaries, or a new importer.
 
 Questions and ideas are welcome in [Discussions](https://github.com/dide0x0/pamyat/discussions).
 For common questions, see the [FAQ](docs/faq.md).
-For install and first-run problems, see [Troubleshooting](docs/troubleshooting.md).
 
 ## Contributors
 
@@ -256,6 +257,8 @@ Thanks to everyone who has contributed:
 - [@Kartikey22196](https://github.com/Kartikey22196) — `search --sender` filter and SQL-side search filtering
 - [@moaedsamer](https://github.com/moaedsamer) — CSV export for `pamyat export`
 - [@maxlongartist](https://github.com/maxlongartist) — `--since`/`--until` date filters for `pamyat export`
+- [@MalcolmChen97](https://github.com/MalcolmChen97) — MCP setup guide for Cursor and Claude Desktop
+- [@trydavidqix](https://github.com/trydavidqix) — Windows CI test matrix
 
 ## License
 

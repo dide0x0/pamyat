@@ -8,7 +8,8 @@ from __future__ import annotations
 
 import json
 import re
-from typing import Any, Iterable
+from collections.abc import Iterable
+from typing import Any
 
 import httpx
 
@@ -123,7 +124,8 @@ def extract_tasks(
     """Extract promises and commitments as structured tasks."""
     prompt = (
         "Read the following conversation and extract commitments, promises, and important dates. "
-        "Return the result as a JSON array only, with no extra text, in this shape (keep it valid JSON, values in Arabic):\n"
+        "Return the result as a JSON array only, with no extra text, in this shape "
+        "(keep it valid JSON, values in Arabic):\n"
         '[{"who": "person name", "what": "commitment", "when": "time or date or empty"}]\n'
         "Use only text from the conversation. If there is no commitment, return [].\n\n"
         + _clip(messages, max_chars)

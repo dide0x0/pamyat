@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "pamyat"
-version = "0.6.2"
+version = "0.7.0"
 description = "Память — local-first search and summaries for WhatsApp, Telegram, Discord, and Signal chats"
 readme = "README.md"
 requires-python = ">=3.11"
@@ -91,3 +91,6 @@ target-version = "py311"
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B"]
+
+[tool.ruff.lint.flake8-bugbear]
+extend-immutable-calls = ["typer.Option", "typer.Argument"]
