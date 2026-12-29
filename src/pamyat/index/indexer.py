@@ -67,7 +67,7 @@ def embed_pending(
         chunk = rows[start : start + batch_size]
         texts = [f"{row['sender']}: {row['text']}" for row in chunk]
         vectors = embedder.embed(texts)
-        for row, vector in zip(chunk, vectors):
+        for row, vector in zip(chunk, vectors, strict=False):
             vector_store.add(conn, row["id"], vector)
         conn.commit()
         total += len(chunk)

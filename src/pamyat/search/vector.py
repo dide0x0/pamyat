@@ -10,7 +10,7 @@ from __future__ import annotations
 import math
 import sqlite3
 import struct
-from typing import Sequence
+from collections.abc import Sequence
 
 from ..storage import has_vec
 
@@ -143,7 +143,7 @@ def add(conn: sqlite3.Connection, message_id: int, vector: Sequence[float]) -> N
 
 
 def _cosine_distance(a: Sequence[float], b: Sequence[float]) -> float:
-    dot = sum(x * y for x, y in zip(a, b))
+    dot = sum(x * y for x, y in zip(a, b, strict=False))
     norm_a = math.sqrt(sum(x * x for x in a))
     norm_b = math.sqrt(sum(y * y for y in b))
     if norm_a == 0.0 or norm_b == 0.0:

@@ -40,7 +40,7 @@ class Settings:
     ollama_model: str = DEFAULT_OLLAMA_MODEL
 
     @classmethod
-    def from_env(cls, db_path: Path | str | None = None) -> "Settings":
+    def from_env(cls, db_path: Path | str | None = None) -> Settings:
         resolved_db = db_path or os.environ.get("PAMYAT_DB") or DEFAULT_DB
         backend = os.environ.get("PAMYAT_EMBED_BACKEND", "auto").strip().lower()
         if backend not in {"auto", "fastembed", "hash"}:

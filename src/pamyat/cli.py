@@ -13,7 +13,7 @@ from enum import StrEnum
 from importlib import resources
 from pathlib import Path
 from string import punctuation
-from typing import Annotated, Any, NoReturn, Optional
+from typing import Annotated, Any, NoReturn
 
 import httpx
 import typer
@@ -61,7 +61,7 @@ def _emit_json(data: object) -> None:
 @app.callback()
 def main(
     ctx: typer.Context,
-    version: Optional[bool] = typer.Option(
+    version: bool | None = typer.Option(
         None,
         "--version",
         "-V",
@@ -69,7 +69,7 @@ def main(
         is_eager=True,
         help="Show the version and exit.",
     ),
-    db: Optional[Path] = typer.Option(
+    db: Path | None = typer.Option(
         None,
         "--db",
         help="Path to the SQLite database (default: ~/.pamyat/pamyat.db).",
@@ -110,7 +110,7 @@ def import_cmd(
         "-p",
         help="auto, whatsapp, telegram, discord, or signal.",
     ),
-    chat: Optional[str] = typer.Option(
+    chat: str | None = typer.Option(
         None, "--chat", help="Custom chat name instead of the file name."
     ),
 ) -> None:
@@ -188,14 +188,14 @@ def search_cmd(
     mode: str = typer.Option(
         "hybrid", "--mode", help="hybrid (default), fts, or semantic."
     ),
-    chat: Optional[str] = typer.Option(None, "--chat", help="Search inside one chat."),
-    since: Optional[str] = typer.Option(
+    chat: str | None = typer.Option(None, "--chat", help="Search inside one chat."),
+    since: str | None = typer.Option(
         None, "--since", help="Only messages on or after YYYY-MM-DD."
     ),
-    until: Optional[str] = typer.Option(
+    until: str | None = typer.Option(
         None, "--until", help="Only messages on or before YYYY-MM-DD."
     ),
-    sender: Optional[str] = typer.Option(
+    sender: str | None = typer.Option(
         None, "--sender", help="Only messages from this sender (exact name)."
     ),
     json_output: bool = typer.Option(False, "--json", help="Print results as JSON."),
@@ -397,20 +397,20 @@ def export_cmd(
         ExportFormat, typer.Option("--format", help="Export format: md, json, or csv.")
     ] = ExportFormat.MARKDOWN,
     output: Annotated[
-        Optional[Path],
+        Path | None,
         typer.Option("--output", "-o", help="Write export to this file instead of stdout."),
     ] = None,
     platform: Annotated[
-        Optional[str],
+        str | None,
         typer.Option(
             "--platform", help="Platform to export: whatsapp, telegram, discord, or signal."
         ),
     ] = None,
     since: Annotated[
-        Optional[str], typer.Option("--since", help="Only messages on or after YYYY-MM-DD.")
+        str | None, typer.Option("--since", help="Only messages on or after YYYY-MM-DD.")
     ] = None,
     until: Annotated[
-        Optional[str], typer.Option("--until", help="Only messages on or before YYYY-MM-DD.")
+        str | None, typer.Option("--until", help="Only messages on or before YYYY-MM-DD.")
     ] = None,
 ) -> None:
     """Export a local chat to stdout (or a file with --output) in chronological order."""
@@ -419,7 +419,7 @@ def export_cmd(
         typer.echo("Error: Chat name must not be empty.", err=True)
         raise typer.Exit(code=1)
 
-    chosen_platform: Optional[str] = None
+    chosen_platform: str | None = None
     if platform is not None:
         chosen_platform = platform.strip().lower()
         if chosen_platform not in PLATFORMS:
@@ -500,11 +500,11 @@ def export_cmd(
 @app.command("summarize")
 def summarize_cmd(
     ctx: typer.Context,
-    chat: Optional[str] = typer.Option(None, "--chat", help="Chat to summarize."),
-    last: Optional[int] = typer.Option(
+    chat: str | None = typer.Option(None, "--chat", help="Chat to summarize."),
+    last: int | None = typer.Option(
         None, "--last", min=1, help="Summarize only the last N messages."
     ),
-    model: Optional[str] = typer.Option(None, "--model", help="Ollama model."),
+    model: str | None = typer.Option(None, "--model", help="Ollama model."),
     json_output: bool = typer.Option(False, "--json", help="Print the summary as JSON."),
 ) -> None:
     """Summarize a chat in Arabic with a local Ollama model."""
@@ -541,11 +541,11 @@ def summarize_cmd(
 @app.command("tasks")
 def tasks_cmd(
     ctx: typer.Context,
-    chat: Optional[str] = typer.Option(None, "--chat", help="Chat to analyze."),
-    last: Optional[int] = typer.Option(
+    chat: str | None = typer.Option(None, "--chat", help="Chat to analyze."),
+    last: int | None = typer.Option(
         None, "--last", min=1, help="Analyze only the last N messages."
     ),
-    model: Optional[str] = typer.Option(None, "--model", help="Ollama model."),
+    model: str | None = typer.Option(None, "--model", help="Ollama model."),
 ) -> None:
     """Extract commitments and promises as JSON using a local Ollama model."""
     settings = _settings(ctx)

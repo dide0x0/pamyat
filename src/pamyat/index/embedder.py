@@ -11,7 +11,8 @@ from __future__ import annotations
 import hashlib
 import importlib.util
 import math
-from typing import Protocol, Sequence
+from collections.abc import Sequence
+from typing import Protocol
 
 from ..config import Settings
 from ..textnorm import tokenize
@@ -43,7 +44,7 @@ class HashingEmbedder:
                 for i in range(len(padded) - 2):
                     gram = f"c:{padded[i : i + 3]}"
                     features[gram] = features.get(gram, 0.0) + 0.5
-        for a, b in zip(tokens, tokens[1:]):
+        for a, b in zip(tokens, tokens[1:], strict=False):
             bigram = f"b:{a} {b}"
             features[bigram] = features.get(bigram, 0.0) + 0.5
         return features
