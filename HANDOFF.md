@@ -7,25 +7,38 @@ project, nothing here is private.
 ## What the project is
 
 A local-only command-line tool. It imports chat exports from WhatsApp, Telegram,
-Discord, and Signal into one SQLite file, then answers questions in Arabic with a
+Discord, Signal, and Slack into one SQLite file, then answers questions in Arabic with a
 hybrid keyword + semantic index. Remote calls are limited to `localhost` (Ollama)
 and the one-time embedding model download.
 
 - Language: Python 3.11+, `src/` layout, `typer` CLI, no web framework.
 - Storage: SQLite + FTS5, optional `sqlite-vec`, optional `fastembed`.
 - Entry points: `src/pamyat/cli.py`, plus `mcp_server.py` for the MCP server.
-- Tests: `pytest`, no network, no Ollama, no `sqlite-vec` needed.
+- Tests: `pytest`, no network, no Ollama, no `sqlite-vec` needed. The tests that need
+  the optional `mcp` SDK are skipped unless it is installed; CI runs them in a
+  dedicated job.
 
-## State at 0.7.0
+## State at 0.8.0
 
-- Four importers: WhatsApp `.txt`, Telegram `.json` and `.html`, Discord JSON,
-  Signal `.txt`.
+- Five importers: WhatsApp `.txt`, Telegram `.json` and `.html`, Discord JSON,
+  Signal `.txt`, and Slack (workspace export folder, single channel folder, or one
+  daily JSON file). Folder imports expand mixed exports recursively while keeping
+  Slack folders whole.
 - Search: `fts`, `semantic`, and `hybrid` (RRF), with `--chat`, `--platform`,
-  `--sender`, `--since`, `--until`. Keyword search normalizes Arabic spelling,
-  expands dialect words and phrases, and uses light Arabic stemming (`stems`
-  column in FTS, auto-migrated for older databases).
-- `topics`, `export` (md/json/csv), `summarize`, `tasks`, `chats`, `stats`,
-  `doctor`, `demo`, `mcp`, `--version`.
+  `--sender`, `--since`, and `--until` in every mode. Inline query syntax adds
+  `from:`, `chat:` / `in:`, `platform:`, `since:`, `until:` (Arabic `من:`, `في:`,
+  `منصة:`, `منذ:`, `حتى:`), `"quoted phrases"`, and `-word` / `-"phrase"`
+  exclusions; inline and explicit filters must agree. A filter-only query lists
+  matching messages newest first without loading the embedding model.
+- Keyword search normalizes Arabic spelling, expands dialect words and phrases,
+  and uses light Arabic stemming (`stems` column in FTS, auto-migrated for older
+  databases). Single-word exclusions check stems too.
+- Commands: `import`, `embed`, `search`, `context`, `people`, `topics`, `export`
+  (md/json/csv/html; HTML is a standalone RTL-aware page with inline CSS and no
+  scripts), `summarize`, `tasks`, `chats`, `stats`, `doctor`, `demo`, `mcp`, and
+  `--version`.
+- MCP tools (8): `search_chats`, `list_chats`, `chat_stats`, `message_context`,
+  `list_people`, `topic_timeline`, `summarize_chat`, `extract_tasks`.
 - CI runs the tests on Linux and Windows with Python 3.11, 3.12, 3.13, plus an
   `mcp` job on Ubuntu 3.13. The seven jobs are required status checks on `main`;
   Actions are pinned to full commit SHAs.
@@ -92,7 +105,8 @@ step 2, it does not depend on one account at all.
 
 1. Arabic OCR for screenshots, if a local-only engine setup becomes simple enough
    (design note: `docs/design-arabic-ocr.md`).
-2. More Telegram HTML tests and fixtures from redacted real exports (media
-   captions, replies, forwarded messages) when users share samples.
+2. More edge-case tests and fixtures from redacted real exports: Telegram HTML
+   media captions and replies, and Slack exports with edited messages, thread
+   broadcasts, bot messages, and attachments, when users share samples.
 3. Smaller, well-scoped tasks are opened as issues and labeled `good first issue`
    when available. There are none open at the moment.

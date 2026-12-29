@@ -89,14 +89,22 @@ Restart the client after saving the file.
 
 | Tool | Arguments | What it returns |
 |---|---|---|
-| `search_chats` | `query` (required); `mode` (`hybrid`, `fts`, or `semantic`, default `hybrid`); `chat`; `sender`; `since`; `until` (`YYYY-MM-DD`, inclusive); `limit` (1–100, default 10) | Matching messages |
+| `search_chats` | `query` (required); `mode` (`hybrid`, `fts`, or `semantic`, default `hybrid`); `chat`; `sender`; `platform` (`whatsapp`, `telegram`, `discord`, `signal`, or `slack`); `since`; `until` (`YYYY-MM-DD`, inclusive); `limit` (1–100, default 10) | Matching messages, same shape as `pamyat search --json` |
 | `list_chats` | none | Imported chats with platform, message count, and first/last timestamps |
 | `chat_stats` | none | Message, chat, and embedding counts |
-| `topic_timeline` | `chat`; `platform` (`whatsapp`, `telegram`, `discord`, or `signal`); `since`; `until`; `gap_hours` (default 6); `limit` (1–200, default 20) | Chronological topic bursts with keywords and participants. No model or network. |
+| `message_context` | `message_id` (required); `before` (0–50, default 2); `after` (0–50, default 2) | One message with its neighbors from the same chat and platform, same shape as `pamyat context --json` |
+| `list_people` | `chat`; `platform`; `since`; `until`; `limit` (1–500, default 50) | `total` plus senders ranked by message count with chats, platforms, and first/last timestamps |
+| `topic_timeline` | `chat`; `platform` (`whatsapp`, `telegram`, `discord`, `signal`, or `slack`); `since`; `until`; `gap_hours` (default 6); `limit` (1–200, default 20) | Chronological topic bursts with keywords and participants. No model or network. |
 | `summarize_chat` | `chat`; `last`; `model` | Arabic summary from local Ollama, using the fixed sections |
 | `extract_tasks` | `chat`; `last`; `model` | Commitments as a `tasks` list with who, what, and when, from local Ollama |
 
 `chat` is the chat name shown by `list_chats`. `sender` is the exact sender name.
+
+`search_chats` accepts the same inline syntax as the CLI: `from:`, `chat:` / `in:`,
+`platform:`, `since:`, and `until:` (Arabic `من:`, `في:`, `منصة:`, `منذ:`, `حتى:`),
+`"quoted phrases"`, and `-word` / `-"phrase"` exclusions. An inline filter and its
+argument must agree; conflicting values return a tool error. A query made only of filters
+or exclusions lists matching messages newest first and does not load the embedding model.
 
 ## If the MCP extra is missing
 

@@ -9,12 +9,14 @@ Few layers, one responsibility per layer, and one SQLite file. Adding a new plat
 ```
 CLI (Typer) + MCP server (mcp_server.py, stdio)
    │
-   ├── import  → importers/ → storage.insert_message → messages + messages_fts
+   ├── import  → importers/ (files or Slack folders) → storage.insert_message → messages + messages_fts
    ├── embed   → index/embedder → index/indexer → message_vectors (+ vec_messages)
-   ├── search  → search/fts + search/vector → search/hybrid (RRF)
+   ├── search  → search/query → search/fts + search/vector → search/hybrid (RRF)
+   ├── context → context.py → same-chat neighbors from storage
+   ├── people  → people.py → per-sender counts from storage
    ├── topics  → topics.py → per-chat quiet-gap bursts → keywords/participants
    ├── summarize/tasks → summarize/ollama_client → localhost Ollama
-   ├── export  → storage.iter_messages → platform + date filters → md/json/csv
+   ├── export  → storage.iter_messages → platform + date filters → md/json/csv/html
    └── demo/doctor/chats/stats → storage
 ```
 
@@ -42,7 +44,17 @@ The query is built from normalized words in quotes joined by `OR`, ranked by `bm
 
 Each FTS row also stores a light stem in a `stems` column (`textnorm.stem_arabic_token`). The definite article `ال` and common suffixes (`ات`, `ون`, `ين`, `ها`, `هم`, `نا`, `كم`, `تم`, `تن`, `ة`, and short pronoun endings) are stripped conservatively. Queries search both the normalized text and the stems, so "التقرير" and "تقرير" match. Tokens already covered by a phrase expansion stay whole, so "وش صار" does not also match a lone "صار". Older databases get the `stems` column and a repopulated FTS table automatically on connect (`storage._migrate_fts`).
 
-### Why two vector tables?
+## Query syntax
+
+`search/query.py` parses one raw search string into free text, quoted phrases, exclusions, and filters (`sender`, `chat`, `platform`, `since`, `until`). English and Arabic operator names (`from:` / `من:`, `chat:` / `in:` / `في:`, `platform:` / `منصة:`, `since:` / `منذ:`, `until:` / `حتى:`) map to the same fields. Values with spaces can be quoted, with backslash escapes inside quotes. Duplicate filters are allowed only when they carry the same value; an invalid platform, date, quote, or negated filter raises `ValueError` with a readable message.
+
+`search/service.run_search` merges inline filters with the explicit arguments. If the two disagree, it raises `ValueError` instead of guessing; the CLI and MCP tools show that message directly. Filters actually applied are passed to both FTS and vector search.
+
+- **Words and phrases:** free words run through the usual FTS expansion and stemming. A quoted phrase becomes an FTS `text : "..."` branch that requires consecutive normalized tokens. For semantic search, free words and quoted phrases are joined into the text sent to the embedder; operators and exclusions are left out.
+- **Exclusions:** `-word` and `-"phrase"` become an FTS expression joined to the positive query with `NOT`. Single-word exclusions match the text column or the stems column, so `-تقرير` also removes `التقرير`. For semantic candidates, ids matched by the same exclusion expression are dropped before fusion. When exclusions are present, both keyword and vector searches over-fetch candidates (`max(k * 10, 100)`).
+- **Filter-only queries:** a query without free words or phrases but with filters and/or exclusions skips the index entirely and lists matching messages newest first (`ORDER BY timestamp DESC, id DESC`). The embedding model is not loaded for this path.
+
+## Why two vector tables?
 
 - `vec_messages` is faster and smaller when `sqlite-vec` is installed.
 - `message_vectors` makes sure the tool works without the extension (cosine search in Python), and is also used to find which messages need embedding.
@@ -61,14 +73,24 @@ If you try to add vectors with a different dimension, backend, or model, `embed_
 
 ## Hybrid search
 
-1. **FTS5**: the best `candidate_limit = max(k*5, 50)` messages by BM25.
+1. **FTS5**: the best `candidate_limit = max(k*5, 50)` messages by BM25, or `max(k*10, 100)` when exclusions are present.
 2. **Vectors**: the nearest `candidate_limit` messages to the query vector.
 3. **RRF**: `score(id) = Σ 1/(60 + rank)` across both lists.
 4. **Display**: the top `k` results with the original message data.
 
 RRF needs no normalization of BM25 scores or distances, so it works with any backend (`vec0` with L2 distance or portable cosine).
 
-When you pass `--chat`, `--sender`, `--since`, or `--until`, both lists are filtered before fusion. The keyword query filters in SQL. Date bounds are inclusive, comparing the `YYYY-MM-DD` prefix of the stored ISO timestamp, and are parsed by the shared `normalize_date_range` helper that `search`, `export`, and the MCP `search_chats` tool all use. Filtered `vec0` queries over-fetch candidates so the top `k` results still have enough headroom after filtering.
+When you pass `--chat`, `--platform`, `--sender`, `--since`, or `--until` (or the same inline filters), both lists are filtered before fusion. The keyword query filters in SQL. Date bounds are inclusive, comparing the `YYYY-MM-DD` prefix of the stored ISO timestamp, and are parsed by the shared `normalize_date_range` helper that `search`, `people`, `topics`, `export`, and the MCP tools all use. Filtered `vec0` queries over-fetch candidates so the top `k` results still have enough headroom after filtering.
+
+## Context and people
+
+`context.get_context(conn, message_id, before=2, after=2)` reads the target row, then fetches up to `before` and `after` neighbors with the same `(platform, chat_id)` ordered by `(timestamp, id)`. It validates a positive integer id and a window from 0 to 50, and raises a readable error when the message does not exist. Identical chat names on different platforms never share a window. The payload has `platform`, `chat_id`, `message`, `before`, and `after`, and is reused by `pamyat context --json` and the MCP `message_context` tool.
+
+`people.list_people(conn, chat_id=..., platform=..., since=..., until=..., limit=...)` groups messages by sender with optional filters and inclusive date bounds. It returns `total` (distinct senders before the limit) and rows sorted by message count and then sender name. Each row has `sender`, `messages`, `chats` (distinct platform + chat pairs), sorted `platforms`, `first_at`, and `last_at`. Limits range from 1 to 500 (default 50). `pamyat people` and the MCP `list_people` tool share this function.
+
+## HTML export
+
+`html_export.render_chat_html(chat, rows)` renders one chat as a single self-contained page: inline CSS, no scripts, no external resources, and `html.escape` on every value that comes from the archive. `looks_rtl` selects `lang="ar" dir="rtl"` when the chat name contains Arabic letters or when Arabic characters make up at least half of the sender and message text; otherwise the page is `lang="en" dir="ltr"`. Every sender name and message body keeps `dir="auto"`, so mixed Arabic and English lines read correctly in either layout. The header shows the message count, time range, and platforms. `pamyat export --format html` writes the page to stdout or to `--output`.
 
 ## Topic timeline
 
@@ -89,10 +111,13 @@ The embedded text is `"{sender}: {text}"` so that searches like "وعود أحم
 
 ## Import
 
+The CLI resolves folder arguments before importing: a folder that looks like a Slack export is kept whole, while any other folder is scanned recursively for `.txt`, `.json`, `.html`, and `.htm` files. Hidden entries are skipped, resolved paths are tracked to avoid symlink loops, and a folder with no supported files fails with a clear message.
+
 - **WhatsApp:** automatic detection of the Android format (`date - sender: text`) and the iOS format (`[date] sender: text`). It supports `ص/م` and `AM/PM`, seconds, and multiple date formats, joins following lines as a continuation of the previous message, and skips system messages.
 - **Telegram:** Desktop JSON (a list of messages or an object with `messages`), plain text or a list of parts, skips service messages and messages with no text. Desktop HTML exports (`messages.html`) are also parsed: service messages are skipped, `joined` messages reuse the previous sender, `<br>` becomes a newline, HTML entities are unescaped, and the chat name comes from `<title>` (or `--chat`).
 - **Discord:** DiscordChatExporter JSON. A JSON file with a `channel` object next to `messages` is detected as Discord instead of Telegram. Keeps `Default` and `Reply` messages with text, uses the author's nickname when present (falling back to the username), and skips system events and attachment-only messages.
 - **Signal:** Signal Desktop plain-text export (`[YYYY-MM-DD, HH:MM:SS] Sender: text`). A `.txt` file whose first lines match that header is detected as Signal instead of WhatsApp. Joins following lines as a continuation of the previous message and skips system lines without a sender.
+- **Slack:** workspace export folder (`users.json`, `channels.json` or `groups.json`, and one folder per channel with daily `YYYY-MM-DD.json` files), a single channel folder, or one daily JSON file. A plain JSON list whose first records look like Slack messages (a `ts` field, no `date`, plus `user`, `subtype`, or `bot_id`) is detected as Slack. Folder detection accepts Slack meta files or daily JSON files one or two levels deep. User mentions resolve to display names from `users.json` (falling back to the mention label or id), channel links become `#name`, links keep their labels as `label (url)`, `mailto:` links without a label show the address, date specials use their label, and HTML entities are decoded. Messages keep subtypes `thread_broadcast`, `bot_message`, `file_share`, and `me_message`; joins, leaves, and other system events are skipped, as are hidden, empty, or timestamp-less messages. Sender falls back from the user's display name to the message `username`, `bot_profile.name`, user id, `bot_id`, then `unknown`. Unix timestamps are stored as naive UTC to the second. The chat name defaults to the channel folder name and can be overridden with `--chat`.
 - **Fingerprint:** SHA-256 over `(platform, chat_id, sender, timestamp, text)`. Re-importing does not repeat messages.
 
 ## Summaries
@@ -111,14 +136,16 @@ to `POST /api/generate`. The summary prompt asks for fixed Arabic sections in or
 
 | Tool | Backed by | Purpose |
 |---|---|---|
-| `search_chats` | `search/service.run_search` | Keyword, semantic, or hybrid search with the same `chat`, `sender`, `since`, `until`, and `limit` filters; returns the same shape as `pamyat search --json` |
+| `search_chats` | `search/service.run_search` | Keyword, semantic, or hybrid search with inline query syntax and `chat`, `sender`, `platform`, `since`, `until`, and `limit` filters; returns the same shape as `pamyat search --json` |
 | `list_chats` | `storage.list_chats` | Chats with platform, message count, and first/last timestamps |
 | `chat_stats` | `storage.stats` | Database statistics and whether `sqlite-vec` is active |
+| `message_context` | `context.get_context` | One message with its before/after neighbors in the same chat and platform; same shape as `pamyat context --json` |
+| `list_people` | `people.list_people` | Senders ranked by message count with chats, platforms, and first/last timestamps; supports `chat`, `platform`, `since`, `until`, and `limit` |
 | `topic_timeline` | `topics.build_timeline` | Per-chat topic bursts with keywords and participants; same filters plus `gap_hours` and `limit`, returning the same shape as `pamyat topics --json` |
 | `summarize_chat` | `summarize/ollama_client` | Fixed-section Arabic summary through local Ollama |
 | `extract_tasks` | `summarize/ollama_client` | Commitments as `who` / `what` / `when` tasks through local Ollama |
 
-The embedding model is loaded once per server process and reused across searches; `topic_timeline` needs no model at all. Validation errors and local Ollama failures come back as MCP tool errors with a readable message instead of crashing the server. No chat data leaves the device; only the loopback Ollama URL is contacted, and only when a summary or task tool is called.
+The embedding model is loaded once per server process and reused across searches; `message_context`, `list_people`, `list_chats`, `chat_stats`, and `topic_timeline` need no model, and filter-only searches skip it. Validation errors and local Ollama failures come back as MCP tool errors with a readable message instead of crashing the server. No chat data leaves the device; only the loopback Ollama URL is contacted, and only when a summary or task tool is called.
 
 ## Growth direction
 
