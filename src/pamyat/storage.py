@@ -121,7 +121,12 @@ def fetch_messages(conn: sqlite3.Connection, ids: list[int]) -> dict[int, sqlite
     rows = conn.execute(
         f"SELECT * FROM messages WHERE id IN ({placeholders})", ids
     ).fetchall()
-    return {row["id"]: row for row in rows}
+    by_id = {row["id"]: row for row in rows}
+    result: dict[int, sqlite3.Row] = {}
+    for message_id in ids:
+        if message_id in by_id and message_id not in result:
+            result[message_id] = by_id[message_id]
+    return result
 
 
 def iter_messages(

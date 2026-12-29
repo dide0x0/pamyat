@@ -566,7 +566,11 @@ class ExportFormat(StrEnum):
 
 
 def _markdown_heading(text: str) -> str:
-    # Keep chat and sender names from introducing Markdown or HTML markup.
+    """Collapse whitespace and escape punctuation as HTML entities.
+
+    This keeps chat and sender names from introducing Markdown or HTML markup
+    in exported headings.
+    """
     line = " ".join(text.splitlines())
     return "".join(f"&#{ord(char)};" if char in punctuation else char for char in line)
 
