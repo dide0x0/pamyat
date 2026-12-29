@@ -49,8 +49,10 @@ def _quote(term: str) -> str:
     return '"' + term.replace('"', '""') + '"'
 
 
-def _expand_terms(tokens: list[str]) -> list[str]:
+def _expand_terms(tokens: list[str]) -> tuple[list[str], list[str]]:
+    """Return expanded text terms and the tokens that were not phrase-matched."""
     terms: list[str] = []
+    stem_tokens: list[str] = []
     seen: set[str] = set()
 
     def add(term: str) -> None:
@@ -73,8 +75,9 @@ def _expand_terms(tokens: list[str]) -> list[str]:
         token = tokens[i]
         for variant in _TOKEN_SYNONYMS.get(token, (token,)):
             add(variant)
+        stem_tokens.append(token)
         i += 1
-    return terms
+    return terms, stem_tokens
 
 
 def build_match_query(query: str) -> str | None:
@@ -82,16 +85,20 @@ def build_match_query(query: str) -> str | None:
 
     Terms match the normalized text columns. Stemmed forms of the same tokens
     are added as ``stems : "..."`` branches so a query finds words with a
-    different but related Arabic form.
+    different but related Arabic form. Tokens already covered by a phrase
+    expansion stay whole, so "وش صار" does not also match a lone "صار".
     """
     tokens = tokenize(query)
     if not tokens:
         return None
-    branches = [_quote(term) for term in _expand_terms(tokens)]
+    terms, stem_tokens = _expand_terms(tokens)
+    branches = [_quote(term) for term in terms]
     seen = set(branches)
-    for token in tokens:
+    for token in stem_tokens:
+        # Always query the stems column, including when the query token is
+        # already a stem, so "تقرير" also finds "التقرير".
         stem = stem_arabic_token(token)
-        if stem and stem != token:
+        if stem:
             branch = "stems : " + _quote(stem)
             if branch not in seen:
                 seen.add(branch)

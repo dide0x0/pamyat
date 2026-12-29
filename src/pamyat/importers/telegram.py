@@ -5,9 +5,10 @@ from __future__ import annotations
 import html as html_lib
 import json
 import re
+from collections.abc import Iterator
 from datetime import datetime
 from pathlib import Path
-from typing import Any, Iterator
+from typing import Any
 
 from ..models import Message
 from .base import BaseImporter, read_text_auto
@@ -106,7 +107,8 @@ class TelegramImporter(BaseImporter):
     def parse(self, path: Path, chat_id: str | None = None) -> Iterator[Message]:
         text = read_text_auto(path)
         stripped = text.lstrip().lower()
-        if path.suffix.lower() in (".html", ".htm") or stripped.startswith("<!doctype") or stripped.startswith("<html"):
+        is_html = path.suffix.lower() in (".html", ".htm")
+        if is_html or stripped.startswith("<!doctype") or stripped.startswith("<html"):
             yield from self._parse_html(text, path, chat_id)
             return
 
@@ -147,7 +149,9 @@ class TelegramImporter(BaseImporter):
 
     def _parse_html(self, html: str, path: Path, chat_id: str | None) -> Iterator[Message]:
         title_match = re.search(r"<title[^>]*>(.*?)</title>", html, re.IGNORECASE | re.DOTALL)
-        default_chat = html_lib.unescape(title_match.group(1).strip()) if title_match else Path(path).stem
+        default_chat = (
+            html_lib.unescape(title_match.group(1).strip()) if title_match else Path(path).stem
+        )
         chat = chat_id or default_chat or Path(path).stem
 
         last_sender: str | None = None

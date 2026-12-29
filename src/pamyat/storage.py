@@ -39,7 +39,8 @@ def _migrate_fts(conn: sqlite3.Connection) -> None:
         rows = conn.execute("SELECT id, text, sender, chat_id FROM messages").fetchall()
         for row in rows:
             conn.execute(
-                "INSERT INTO messages_fts(rowid, text, sender, chat_id, stems) VALUES (?, ?, ?, ?, ?)",
+                "INSERT INTO messages_fts(rowid, text, sender, chat_id, stems) "
+                "VALUES (?, ?, ?, ?, ?)",
                 (
                     row["id"],
                     normalize_for_search(row["text"]),
