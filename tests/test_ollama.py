@@ -23,8 +23,8 @@ class FakeResponse:
 def test_summarize_uses_local_ollama(monkeypatch):
     captured = {}
 
-    def fake_post(url, json, timeout):
-        captured.update(url=url, json=json, timeout=timeout)
+    def fake_post(url, json, timeout, trust_env=None):
+        captured.update(url=url, json=json, timeout=timeout, trust_env=trust_env)
         return FakeResponse({"response": "ملخص عربي"})
 
     monkeypatch.setattr(ollama_client.httpx, "post", fake_post)
@@ -59,6 +59,18 @@ def test_parse_tasks_json_rejects_non_json():
         ollama_client.parse_tasks_json("لا يوجد JSON هنا")
 
 
+def test_ollama_requests_disable_env_proxy(monkeypatch):
+    captured = {}
+
+    def fake_post(url, json, timeout, trust_env=None):
+        captured["trust_env"] = trust_env
+        return FakeResponse({"response": "ok"})
+
+    monkeypatch.setattr(ollama_client.httpx, "post", fake_post)
+    ollama_client.summarize(["x"])
+    assert captured["trust_env"] is False
+
+
 def test_remote_ollama_url_is_rejected():
     with pytest.raises(ValueError):
         ensure_local_url("https://example.com")
@@ -69,8 +81,8 @@ def test_remote_ollama_url_is_rejected():
 def test_summarize_prompt_uses_fixed_sections(monkeypatch):
     captured = {}
 
-    def fake_post(url, json, timeout):
-        captured.update(json=json)
+    def fake_post(url, json, timeout, trust_env=None):
+        captured.update(json=json, trust_env=trust_env)
         return FakeResponse({"response": "ملخص"})
 
     monkeypatch.setattr(ollama_client.httpx, "post", fake_post)
