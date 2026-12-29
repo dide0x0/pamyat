@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.9.0 - 2026-12-29
+
+- Security: database file is created with mode `0600` (owner-only), including WAL/shm files.
+- Security: HTTP requests to Ollama disable environment proxy settings (`trust_env=False`).
+- Security: CSV export sanitizes cells starting with `=`, `+`, `-`, or `@` (formula injection).
+- Correctness: vec search falls back to cosine scan when filters yield fewer than `k` results.
+- Correctness: `_migrate_fts` no longer swallows `sqlite3.Error` (logged and re-raised).
+- Correctness: platform is validated before search in CLI and MCP with clear errors.
+- Performance: cache sqlite-vec availability per connection.
+- Correctness: cosine distance checks vector dimensions explicitly.
+- Security docs: supported version updated to `0.8.x`.
+- Robustness: Telegram timestamps use UTC; Slack ts parsing guarded; topics skip corrupt timestamps; Windows-1252 tried before Windows-1256; fetch_messages keeps input order; WhatsApp sender validation.
+- Performance: streaming for topics selection, embed_pending, migrate FTS, and summarize formatting (default 100K cap).
+- Performance: batched vector inserts via `add_many` (100-500 per batch).
+- Docs: README Privacy section, privacy.md updates, CI matrix installs sqlite-vec for KNN coverage.
+- Tests: 145+ passed (3 skipped when sqlite-vec is absent).
+- Note: external-content FTS table (`content=messages`) deferred due to migration risk.
+
 ## 0.8.0 - 2026-12-29
 
 - Search queries now accept inline filters and operators: `from:NAME` (`من:`), `chat:NAME` / `in:NAME` (`في:`), `platform:NAME` (`منصة:`), `since:YYYY-MM-DD` (`منذ:`), and `until:YYYY-MM-DD` (`حتى:`), plus `"exact phrases"` and `-word` / `-"phrase"` exclusions. Inline filters work in hybrid, keyword, and semantic modes, must agree with any matching flags, and quoted phrases match consecutive words. Exclusions apply before ranking, and single-word exclusions also match Arabic stems (`-تقرير` removes `التقرير`).
