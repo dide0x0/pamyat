@@ -193,14 +193,17 @@ class SlackImporter(BaseImporter):
                 continue
             try:
                 seconds = float(item.get("ts"))
-            except (TypeError, ValueError):
+            except (TypeError, ValueError, OverflowError, OSError):
                 continue
             text = _clean_text(item.get("text"), users, channels)
             if not text:
                 continue
-            timestamp = datetime.fromtimestamp(seconds, tz=UTC).replace(
-                tzinfo=None, microsecond=0
-            )
+            try:
+                timestamp = datetime.fromtimestamp(seconds, tz=UTC).replace(
+                    tzinfo=None, microsecond=0
+                )
+            except (ValueError, OverflowError, OSError):
+                continue
             yield Message(
                 platform="slack",
                 chat_id=chat_id,
