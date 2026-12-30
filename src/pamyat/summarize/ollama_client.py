@@ -36,6 +36,7 @@ def _generate(
             f"{url}/api/generate",
             json={"model": model, "prompt": prompt, "stream": False},
             timeout=timeout,
+            trust_env=False,
         )
         response.raise_for_status()
     except httpx.HTTPError as exc:

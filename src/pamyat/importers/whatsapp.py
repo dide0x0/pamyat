@@ -87,12 +87,19 @@ def _split_datetime_line(line: str) -> tuple[datetime | None, str]:
     return None, ""
 
 
+_TIME_RE = re.compile(r"^\d{1,2}:\d{2}")
+
+
 def _split_sender(body: str) -> tuple[str | None, str]:
+    if _TIME_RE.match(body):
+        return None, ""
     for separator in (": ", "：", ":"):
         if separator in body:
             sender, text = body.split(separator, 1)
             sender = sender.strip()
-            if sender:
+            # Validate that the candidate looks like a WhatsApp sender, not a
+            # stray colon inside a system line or message body.
+            if sender and "\n" not in sender and len(sender) <= 100:
                 return sender, text.strip()
     return None, ""
 

@@ -188,6 +188,19 @@ def test_select_rows_streams_with_limit(db):
     db.commit()
     rows = list(_select_rows(db, "c", None, None, None, max_rows=3))
     assert len(rows) == 3
+
+def test_timeline_skips_corrupt_timestamps(db):
+    from datetime import datetime
+    from pamyat.models import Message
+    from pamyat.storage import insert_message
+
+    insert_message(db, Message("whatsapp", "c", "أحمد", datetime(2024, 1, 15, 9, 0), "hello"))
+    db.execute("UPDATE messages SET timestamp = 'not-a-date' WHERE id = 1")
+    db.commit()
+    payload = __import__("pamyat.topics", fromlist=["build_timeline"]).build_timeline(db)
+    assert payload["topics"] == []
+    assert payload["total"] == 0
+
 def test_timeline_validation_errors(db):
     with pytest.raises(ValueError, match="Invalid --since"):
         build_timeline(db, since="2024-99-99")

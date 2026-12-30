@@ -14,6 +14,7 @@ from collections.abc import Callable
 from typing import Any
 
 from .config import Settings
+from .importers import PLATFORMS
 from .context import get_context
 from .index.embedder import make_embedder
 from .people import DEFAULT_LIMIT as PEOPLE_DEFAULT_LIMIT
@@ -123,6 +124,14 @@ def search_messages(
     if mode not in MODES:
         raise ValueError(f"Unknown search mode: {mode}. Choices: {', '.join(MODES)}")
     since, until = normalize_date_range(since, until)
+
+    platform = _clean(platform)
+    if platform is not None:
+        platform = platform.strip().lower()
+        if platform not in PLATFORMS:
+            raise ValueError(
+                f"Unknown platform: {platform}. Choices: {', '.join(PLATFORMS)}"
+            )
 
     conn = connect(settings.db_path)
     try:
