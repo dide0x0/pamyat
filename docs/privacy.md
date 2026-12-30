@@ -7,6 +7,9 @@
 - All chats are read locally from files you export yourself.
 - The whole index is in one SQLite file: `~/.pamyat/pamyat.db` (or what you set through `--db` / `PAMYAT_DB`).
 - No accounts, no usage tracking, no ads, and no server for the project.
+- The database file is created with mode `0600` (owner-only read/write).
+- HTTP requests to Ollama disable environment proxy settings (`trust_env=False`).
+- CSV export sanitizes cells that start with `=`, `+`, `-`, or `@` to prevent formula injection.
 
 ## Network
 
