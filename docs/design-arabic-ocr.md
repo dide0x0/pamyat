@@ -159,8 +159,3 @@ Best-effort, heuristic only:
 - Bubble/sender attribution and timestamp recovery from UI are hard; v1 keeps
   them minimal and honest.
 
-## References
-
-- [arelion.dev/arabic-ocr](https://arelion.dev/arabic-ocr) — third-party
-  benchmark of printed Arabic pages, not chat screenshots. Treat its numbers as
-  indicative and re-measure before using them in project docs.

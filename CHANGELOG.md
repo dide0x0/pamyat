@@ -10,7 +10,7 @@
 - Correctness: platform is validated before search in CLI and MCP with clear errors.
 - Performance: cache sqlite-vec availability per connection.
 - Correctness: cosine distance checks vector dimensions explicitly.
-- Security docs: supported version updated to `0.8.x`.
+- Security docs: supported version updated to `0.9.x`.
 - Robustness: Telegram timestamps use UTC; Slack ts parsing guarded; topics skip corrupt timestamps; Windows-1252 tried before Windows-1256; fetch_messages keeps input order; WhatsApp sender validation.
 - Performance: streaming for topics selection, embed_pending, migrate FTS, and summarize formatting (default 100K cap).
 - Performance: batched vector inserts via `add_many` (100-500 per batch).
