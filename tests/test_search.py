@@ -127,6 +127,66 @@ def test_rrf_merges_rankings():
     assert scores[1] > scores[3]
 
 
+try:
+    import sqlite_vec as _sqlite_vec  # noqa: F401
+
+    _SQLITE_VEC_AVAILABLE = True
+except Exception:
+    _SQLITE_VEC_AVAILABLE = False
+
+
+@pytest.mark.skipif(not _SQLITE_VEC_AVAILABLE, reason="sqlite-vec not installed")
+def test_knn_without_filters(db, embedder):
+    _add(db, "أحمد", "اتفقنا على موعد السفر يوم الخميس")
+    _add(db, "سارة", "سأرسل التقرير مساءً")
+    db.commit()
+    embed_pending(db, embedder)
+    qvec = embedder.embed(["موعد السفر"])[0]
+    results = vector.search(db, qvec, k=2)
+    assert len(results) >= 1
+    assert all(isinstance(item[1], float) for item in results)
+
+
+@pytest.mark.skipif(not _SQLITE_VEC_AVAILABLE, reason="sqlite-vec not installed")
+def test_knn_with_filters(db, embedder):
+    _add(db, "أحمد", "رحلة مبكرة")
+    _add(db, "سارة", "رحلة متأخرة")
+    db.commit()
+    embed_pending(db, embedder)
+    qvec = embedder.embed(["رحلة"])[0]
+    results = vector.search(db, qvec, k=5, sender="سارة")
+    assert results
+    ids = [r[0] for r in results]
+    senders = [db.execute("SELECT sender FROM messages WHERE id = ?", (i,)).fetchone()[0] for i in ids]
+    assert all(s == "سارة" for s in senders)
+
+
+@pytest.mark.skipif(not _SQLITE_VEC_AVAILABLE, reason="sqlite-vec not installed")
+def test_knn_fallback_cosine_when_overfetch_misses(db):
+    from pamyat.models import Message
+    from pamyat.storage import insert_message
+
+    base = __import__("datetime").datetime(2024, 1, 15, 9, 0)
+    # 30 "other" messages whose vectors are closest to the query.
+    other_ids = []
+    for i in range(30):
+        insert_message(db, Message("whatsapp", "c", "other", base, f"other {i}"))
+        other_ids.append(db.execute("SELECT last_insert_rowid()").fetchone()[0])
+    insert_message(db, Message("whatsapp", "c", "target", base, "target msg"))
+    target_id = db.execute("SELECT last_insert_rowid()").fetchone()[0]
+    db.commit()
+
+    close_vec = [1.0] + [0.0] * 7
+    far_vec = [0.0, 1.0] + [0.0] * 6
+    for mid in other_ids:
+        vector.add(db, mid, close_vec)
+    vector.add(db, target_id, far_vec)
+    db.commit()
+
+    qvec = close_vec
+    results = vector.search(db, qvec, k=1, sender="target")
+    assert [r[0] for r in results] == [target_id]
+
 def test_vector_add_many_stores_embeddings(db, embedder):
     from pamyat.models import Message
     from pamyat.storage import insert_message
