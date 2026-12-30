@@ -275,7 +275,11 @@ def build_timeline(
         current: list[sqlite3.Row] = []
         previous: datetime | None = None
         for row in group_rows:
-            timestamp = datetime.fromisoformat(row["timestamp"])
+            try:
+                timestamp = datetime.fromisoformat(row["timestamp"])
+            except ValueError:
+                # Skip rows with corrupt timestamps instead of crashing.
+                continue
             if current and previous is not None and timestamp - previous > gap:
                 topics.append(_build_topic(current))
                 current = []

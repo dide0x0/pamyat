@@ -6,7 +6,7 @@ import html as html_lib
 import json
 import re
 from collections.abc import Iterator
-from datetime import datetime
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -40,7 +40,7 @@ def _parse_timestamp(item: dict[str, Any]) -> datetime | None:
     unix = item.get("date_unixtime")
     if unix is not None:
         try:
-            return datetime.fromtimestamp(int(unix))
+            return datetime.fromtimestamp(int(unix), tz=UTC).replace(tzinfo=None)
         except (ValueError, TypeError, OSError):
             return None
     return None
