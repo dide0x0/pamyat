@@ -126,19 +126,52 @@ def clear(
 
 def add(conn: sqlite3.Connection, message_id: int, vector: Sequence[float]) -> None:
     """Store one embedding in both vector stores when available."""
-    blob = pack_vector(vector)
-    conn.execute(
-        "INSERT INTO message_vectors(message_id, dim, embedding) VALUES (?, ?, ?) "
-        "ON CONFLICT(message_id) DO UPDATE SET dim = excluded.dim, embedding = excluded.embedding",
-        (message_id, len(vector), blob),
-    )
-    if has_vec(conn):
-        if not _vec_table_exists(conn):
-            _create_vec_table(conn, len(vector))
-        conn.execute("DELETE FROM vec_messages WHERE rowid = ?", (message_id,))
-        conn.execute(
-            "INSERT INTO vec_messages(rowid, embedding) VALUES (?, ?)",
-            (message_id, blob),
+    add_many(conn, [message_id], [vector])
+
+
+def add_many(
+    conn: sqlite3.Connection,
+    message_ids: Sequence[int],
+    vectors: Sequence[Sequence[float]],
+    batch_size: int = 256,
+) -> None:
+    """Store many embeddings, batching vec inserts (100-500 per batch)."""
+    if not message_ids:
+        return
+    if len(message_ids) != len(vectors):
+        raise ValueError("message_ids and vectors must have the same length")
+    # message_vectors upsert (chunked).
+    mv_rows = [
+        (int(mid), len(vec), pack_vector(vec)) for mid, vec in zip(message_ids, vectors)
+    ]
+    for start in range(0, len(mv_rows), batch_size):
+        chunk = mv_rows[start : start + batch_size]
+        conn.executemany(
+            "INSERT INTO message_vectors(message_id, dim, embedding) VALUES (?, ?, ?) "
+            "ON CONFLICT(message_id) DO UPDATE SET dim = excluded.dim, "
+            "embedding = excluded.embedding",
+            chunk,
+        )
+    if not has_vec(conn):
+        return
+    dim = len(vectors[0]) if vectors else 0
+    if not _vec_table_exists(conn):
+        _create_vec_table(conn, dim)
+    ids = [int(mid) for mid in message_ids]
+    # Delete then insert in batches.
+    for start in range(0, len(ids), batch_size):
+        chunk_ids = ids[start : start + batch_size]
+        conn.executemany(
+            "DELETE FROM vec_messages WHERE rowid = ?",
+            [(mid,) for mid in chunk_ids],
+        )
+    vec_rows = [
+        (int(mid), pack_vector(vec)) for mid, vec in zip(message_ids, vectors)
+    ]
+    for start in range(0, len(vec_rows), batch_size):
+        chunk = vec_rows[start : start + batch_size]
+        conn.executemany(
+            "INSERT INTO vec_messages(rowid, embedding) VALUES (?, ?)", chunk
         )
 
 
