@@ -14,6 +14,7 @@ from collections.abc import Callable
 from typing import Any
 
 from .config import Settings
+from .importers import PLATFORMS
 from .context import get_context
 from .index.embedder import make_embedder
 from .people import DEFAULT_LIMIT as PEOPLE_DEFAULT_LIMIT
@@ -123,6 +124,14 @@ def search_messages(
     if mode not in MODES:
         raise ValueError(f"Unknown search mode: {mode}. Choices: {', '.join(MODES)}")
     since, until = normalize_date_range(since, until)
+
+    platform = _clean(platform)
+    if platform is not None:
+        platform = platform.strip().lower()
+        if platform not in PLATFORMS:
+            raise ValueError(
+                f"Unknown platform: {platform}. Choices: {', '.join(PLATFORMS)}"
+            )
 
     conn = connect(settings.db_path)
     try:
@@ -253,11 +262,30 @@ def topic_timeline(
 def _format_chat(conn: sqlite3.Connection, chat: str | None, last: int | None) -> list[str]:
     if last is not None and last < 1:
         raise ValueError("last must be at least 1.")
-    rows = iter_messages(conn, chat_id=chat)
+    max_rows = 100_000
+    if last is not None:
+        query = (
+            "SELECT * FROM messages " + ("WHERE chat_id = ? " if chat else "")
+            + "ORDER BY timestamp DESC, id DESC LIMIT ?"
+        )
+        params: list[object] = []
+        if chat:
+            params.append(chat)
+        params.append(last)
+        rows = list(conn.execute(query, params).fetchall())
+        rows.reverse()
+    else:
+        query = (
+            "SELECT * FROM messages " + ("WHERE chat_id = ? " if chat else "")
+            + "ORDER BY timestamp, id LIMIT ?"
+        )
+        params = []
+        if chat:
+            params.append(chat)
+        params.append(max_rows)
+        rows = conn.execute(query, params).fetchall()
     if not rows:
         raise ValueError("No messages. Import a chat first with pamyat import.")
-    if last:
-        rows = rows[-last:]
     return ollama_client.format_messages(rows)
 
 

@@ -10,7 +10,7 @@ from pathlib import Path
 
 from ..models import Message
 
-_ENCODINGS = ("utf-8-sig", "utf-8", "cp1256", "cp1252", "latin-1")
+_ENCODINGS = ("utf-8-sig", "utf-8", "cp1252", "cp1256", "latin-1")
 _DAILY_JSON_RE = re.compile(r"^\d{4}-\d{2}-\d{2}\.json$")
 _SLACK_META_FILES = ("users.json", "channels.json", "groups.json")
 

@@ -143,6 +143,37 @@ def test_signal_edge_cases(tmp_path):
     assert messages[1].text == "Got it: see you there"
 
 
+def test_slack_skips_invalid_ts(tmp_path):
+    import json
+    from pamyat.importers.slack import SlackImporter
+
+    workspace = tmp_path / "workspace"
+    workspace.mkdir()
+    (workspace / "users.json").write_text("[]", encoding="utf-8")
+    channel = workspace / "general"
+    channel.mkdir()
+    (channel / "2024-05-01.json").write_text(
+        json.dumps(
+            [
+                {"type": "message", "ts": "not-a-number", "text": "bad"},
+                {"type": "message", "ts": "999999999999999999999", "text": "overflow"},
+                {"type": "message", "ts": "1714550400.0", "text": "ok", "user": "U1"},
+            ]
+        ),
+        encoding="utf-8",
+    )
+    msgs = list(SlackImporter().parse(workspace))
+    assert len(msgs) == 1
+    assert msgs[0].text == "ok"
+
+
+def test_whatsapp_split_sender_rejects_time_like_candidate():
+    from pamyat.importers.whatsapp import _split_sender
+
+    assert _split_sender("10:30 hello") == (None, "")
+    assert _split_sender("Ahmed: hi") == ("Ahmed", "hi")
+
+
 def test_detect_platform_for_signal_and_whatsapp_variants(tmp_path):
     signal_file = tmp_path / "signal.txt"
     signal_file.write_text(

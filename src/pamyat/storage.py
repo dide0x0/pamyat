@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import sqlite3
 from importlib import resources
 from pathlib import Path
@@ -13,13 +14,25 @@ def _schema_sql() -> str:
     return resources.files("pamyat.index").joinpath("schema.sql").read_text(encoding="utf-8")
 
 
+class _PamyatConnection(sqlite3.Connection):
+    """Connection subclass that can cache the sqlite-vec availability check."""
+
+    _vec_available: bool | None = None
+
+
 def has_vec(conn: sqlite3.Connection) -> bool:
     """Return True when the sqlite-vec extension is loaded."""
+    cached = getattr(conn, "_vec_available", None)
+    if cached is not None:
+        return cached
     try:
         conn.execute("SELECT vec_version()").fetchone()
+        result = True
     except sqlite3.Error:
-        return False
-    return True
+        result = False
+    if isinstance(conn, _PamyatConnection):
+        conn._vec_available = result
+    return result
 
 
 def _migrate_fts(conn: sqlite3.Connection) -> None:
@@ -36,32 +49,64 @@ def _migrate_fts(conn: sqlite3.Connection) -> None:
             "CREATE VIRTUAL TABLE messages_fts USING fts5("
             "text, sender, chat_id, stems, tokenize='unicode61 remove_diacritics 2')"
         )
-        rows = conn.execute("SELECT id, text, sender, chat_id FROM messages").fetchall()
-        for row in rows:
-            conn.execute(
-                "INSERT INTO messages_fts(rowid, text, sender, chat_id, stems) "
-                "VALUES (?, ?, ?, ?, ?)",
+        cursor = conn.execute("SELECT id, text, sender, chat_id FROM messages")
+        batch: list[tuple[object, ...]] = []
+        batch_size = 500
+        for row in cursor:
+            batch.append(
                 (
                     row["id"],
                     normalize_for_search(row["text"]),
                     normalize_for_search(row["sender"]),
                     normalize_for_search(row["chat_id"]),
                     stem_text(row["text"]),
-                ),
+                )
+            )
+            if len(batch) >= batch_size:
+                conn.executemany(
+                    "INSERT INTO messages_fts(rowid, text, sender, chat_id, stems) "
+                    "VALUES (?, ?, ?, ?, ?)",
+                    batch,
+                )
+                batch.clear()
+        if batch:
+            conn.executemany(
+                "INSERT INTO messages_fts(rowid, text, sender, chat_id, stems) "
+                "VALUES (?, ?, ?, ?, ?)",
+                batch,
             )
         conn.commit()
-    except sqlite3.Error:
-        pass
+    except sqlite3.Error as exc:
+        # Do not silently swallow migration failures: surface them clearly.
+        import logging
+
+        logging.getLogger(__name__).exception(
+            "Failed to migrate FTS table: %s", exc
+        )
+        raise
+
+
+def _chmod_db_files(path: Path) -> None:
+    """Restrict database file permissions to the owning user (0600)."""
+    targets = [path, Path(str(path) + "-wal"), Path(str(path) + "-shm")]
+    for target in targets:
+        try:
+            if target.exists():
+                os.chmod(target, 0o600)
+        except OSError:
+            continue
 
 
 def connect(db_path: Path | str) -> sqlite3.Connection:
     """Open the database, try to load sqlite-vec, and apply the schema."""
     path = Path(db_path).expanduser()
     path.parent.mkdir(parents=True, exist_ok=True)
-    conn = sqlite3.connect(str(path))
+    conn = sqlite3.connect(str(path), factory=_PamyatConnection)
     conn.row_factory = sqlite3.Row
+    _chmod_db_files(path)
     conn.execute("PRAGMA journal_mode=WAL")
     conn.execute("PRAGMA foreign_keys=ON")
+    _chmod_db_files(path)
     try:
         import sqlite_vec
 
@@ -75,6 +120,7 @@ def connect(db_path: Path | str) -> sqlite3.Connection:
         pass
     conn.executescript(_schema_sql())
     _migrate_fts(conn)
+    _chmod_db_files(path)
     return conn
 
 
@@ -121,7 +167,12 @@ def fetch_messages(conn: sqlite3.Connection, ids: list[int]) -> dict[int, sqlite
     rows = conn.execute(
         f"SELECT * FROM messages WHERE id IN ({placeholders})", ids
     ).fetchall()
-    return {row["id"]: row for row in rows}
+    by_id = {row["id"]: row for row in rows}
+    result: dict[int, sqlite3.Row] = {}
+    for message_id in ids:
+        if message_id in by_id and message_id not in result:
+            result[message_id] = by_id[message_id]
+    return result
 
 
 def iter_messages(

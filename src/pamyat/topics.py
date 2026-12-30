@@ -216,7 +216,14 @@ def _select_rows(
     platform: str | None,
     since: str | None,
     until: str | None,
-) -> list[sqlite3.Row]:
+    max_rows: int = 100_000,
+    **kwargs: object,
+) -> object:
+    """Stream matching rows (up to ``max_rows``) in chronological order."""
+    if "max_messages" in kwargs:
+        max_rows = int(kwargs["max_messages"])  # type: ignore[arg-type]
+    if "row_limit" in kwargs:
+        max_rows = int(kwargs["row_limit"])  # type: ignore[arg-type]
     clauses: list[str] = []
     params: list[object] = []
     if chat_id:
@@ -232,11 +239,12 @@ def _select_rows(
         clauses.append("substr(timestamp, 1, 10) <= ?")
         params.append(until)
     where = f"WHERE {' AND '.join(clauses)}" if clauses else ""
+    params.append(max_rows)
     return conn.execute(
         f"SELECT id, platform, chat_id, sender, timestamp, text FROM messages {where} "
-        "ORDER BY timestamp, id",
+        "ORDER BY timestamp, id LIMIT ?",
         params,
-    ).fetchall()
+    )
 
 
 def build_timeline(
@@ -248,6 +256,9 @@ def build_timeline(
     until: str | None = None,
     gap_hours: float = DEFAULT_GAP_HOURS,
     limit: int = DEFAULT_LIMIT,
+    max_rows: int = 100_000,
+    max_messages: int | None = None,
+    **kwargs: object,
 ) -> dict[str, Any]:
     """Build a chronological topic timeline from stored messages."""
     since, until = normalize_date_range(since, until)
@@ -264,7 +275,11 @@ def build_timeline(
     if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= MAX_LIMIT:
         raise ValueError(f"limit must be between 1 and {MAX_LIMIT}.")
 
-    rows = _select_rows(conn, chat_id, platform, since, until)
+    if max_messages is not None:
+        max_rows = max_messages
+    if "row_limit" in kwargs:
+        max_rows = int(kwargs["row_limit"])  # type: ignore[arg-type]
+    rows = _select_rows(conn, chat_id, platform, since, until, max_rows=max_rows)
     groups: dict[tuple[str, str], list[sqlite3.Row]] = {}
     for row in rows:
         groups.setdefault((row["platform"], row["chat_id"]), []).append(row)
@@ -275,7 +290,11 @@ def build_timeline(
         current: list[sqlite3.Row] = []
         previous: datetime | None = None
         for row in group_rows:
-            timestamp = datetime.fromisoformat(row["timestamp"])
+            try:
+                timestamp = datetime.fromisoformat(row["timestamp"])
+            except ValueError:
+                # Skip rows with corrupt timestamps instead of crashing.
+                continue
             if current and previous is not None and timestamp - previous > gap:
                 topics.append(_build_topic(current))
                 current = []

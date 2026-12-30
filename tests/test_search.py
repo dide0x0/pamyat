@@ -187,6 +187,25 @@ def test_knn_fallback_cosine_when_overfetch_misses(db):
     results = vector.search(db, qvec, k=1, sender="target")
     assert [r[0] for r in results] == [target_id]
 
+def test_vector_add_many_stores_embeddings(db, embedder):
+    from pamyat.models import Message
+    from pamyat.storage import insert_message
+    from pamyat.search import vector
+
+    insert_message(db, Message("whatsapp", "c", "أحمد", __import__("datetime").datetime(2024, 1, 15, 9, 0), "hello"))
+    insert_message(db, Message("whatsapp", "c", "سارة", __import__("datetime").datetime(2024, 1, 15, 9, 1), "hi"))
+    db.commit()
+    ids = [r[0] for r in db.execute("SELECT id FROM messages ORDER BY id").fetchall()]
+    vecs = [[1.0] + [0.0] * 7, [0.0, 1.0] + [0.0] * 6]
+    vector.add_many(db, ids, vecs)
+    db.commit()
+    assert db.execute("SELECT COUNT(*) FROM message_vectors").fetchone()[0] == 2
+
+def test_cosine_distance_rejects_dimension_mismatch():
+    with pytest.raises(ValueError):
+        vector._cosine_distance([1.0, 2.0], [1.0, 2.0, 3.0])
+
+
 
 def test_hash_embedder_is_deterministic():
     emb = HashingEmbedder()

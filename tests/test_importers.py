@@ -59,6 +59,31 @@ def test_system_lines_are_skipped(tmp_path):
     assert [m.text for m in messages] == ["hi"]
 
 
+def test_telegram_unixtime_uses_utc(tmp_path):
+    import json
+    from datetime import datetime, timezone
+
+    payload = {
+        "name": "Work",
+        "messages": [
+            {
+                "type": "message",
+                "date_unixtime": "1706782200",
+                "from": "Mona",
+                "text": "ok",
+            }
+        ],
+    }
+    path = tmp_path / "tg.json"
+    path.write_text(json.dumps(payload), encoding="utf-8")
+    from pamyat.importers import iter_messages
+
+    messages = list(iter_messages(path))
+    assert messages[0].timestamp == datetime.fromtimestamp(
+        1706782200, tz=timezone.utc
+    ).replace(tzinfo=None)
+
+
 def test_parse_datetime_rejects_plain_text():
     assert parse_datetime("not a date") is None
 
@@ -105,6 +130,14 @@ def test_telegram_export(tmp_path):
     assert messages[0].chat_id == "Work"
     assert messages[1].text == "خطة الرحلة"
     assert detect_platform(path) == "telegram"
+
+
+def test_read_text_auto_prefers_cp1252_for_latin_bytes(tmp_path):
+    from pamyat.importers.base import read_text_auto
+
+    path = tmp_path / "latin.txt"
+    path.write_bytes("café résumé".encode("cp1252"))
+    assert read_text_auto(path) == "café résumé"
 
 
 def test_detect_platform_for_whatsapp_file(tmp_path):

@@ -273,6 +273,14 @@ def search_cmd(
     except ValueError as exc:
         _fail(str(exc))
 
+    if platform is not None:
+        chosen_platform = platform.strip().lower()
+        if chosen_platform not in PLATFORMS:
+            _fail(
+                f"Unknown platform: {chosen_platform}. Choices: {', '.join(PLATFORMS)}"
+            )
+        platform = chosen_platform
+
     conn = connect(settings.db_path)
     try:
         embedder = None
@@ -566,9 +574,21 @@ class ExportFormat(StrEnum):
 
 
 def _markdown_heading(text: str) -> str:
-    # Keep chat and sender names from introducing Markdown or HTML markup.
+    """Collapse whitespace and escape punctuation as HTML entities.
+
+    This keeps chat and sender names from introducing Markdown or HTML markup
+    in exported headings.
+    """
     line = " ".join(text.splitlines())
     return "".join(f"&#{ord(char)};" if char in punctuation else char for char in line)
+
+
+def _sanitize_csv_cell(value: object) -> object:
+    """Prefix formula-injection-prone cells with an apostrophe."""
+    text = "" if value is None else str(value)
+    if text and text[0] in ("=", "+", "-", "@"):
+        return "'" + text
+    return text
 
 
 def _write_export(output: Path, content: str, count: int) -> None:
@@ -667,7 +687,13 @@ def export_cmd(
         writer = csv.writer(buffer, lineterminator="\n")
         writer.writerow(["timestamp", "sender", "text"])
         for row in rows:
-            writer.writerow([row["timestamp"], row["sender"], row["text"]])
+            writer.writerow(
+                [
+                    _sanitize_csv_cell(row["timestamp"]),
+                    _sanitize_csv_cell(row["sender"]),
+                    _sanitize_csv_cell(row["text"]),
+                ]
+            )
         rendered_csv = buffer.getvalue()
         if output is not None:
             _write_export(output, rendered_csv, len(rows))
@@ -711,11 +737,28 @@ def summarize_cmd(
     settings = _settings(ctx)
     conn = connect(settings.db_path)
     try:
-        rows = iter_messages(conn, chat_id=chat)
+        if last:
+            query = (
+                "SELECT * FROM messages " + ("WHERE chat_id = ? " if chat else "")
+                + "ORDER BY timestamp DESC, id DESC LIMIT ?"
+            )
+            params: list[object] = []
+            if chat:
+                params.append(chat)
+            params.append(last)
+            rows = list(conn.execute(query, params).fetchall())
+            rows.reverse()
+        else:
+            query = (
+                "SELECT * FROM messages " + ("WHERE chat_id = ? " if chat else "")
+                + "ORDER BY timestamp, id LIMIT 100000"
+            )
+            params = []
+            if chat:
+                params.append(chat)
+            rows = conn.execute(query, params).fetchall()
         if not rows:
             _fail("No messages. Import a chat first with pamyat import.")
-        if last:
-            rows = rows[-last:]
         lines = ollama_client.format_messages(rows)
         chosen_model = model or settings.ollama_model
         try:
@@ -751,11 +794,28 @@ def tasks_cmd(
     settings = _settings(ctx)
     conn = connect(settings.db_path)
     try:
-        rows = iter_messages(conn, chat_id=chat)
+        if last:
+            query = (
+                "SELECT * FROM messages " + ("WHERE chat_id = ? " if chat else "")
+                + "ORDER BY timestamp DESC, id DESC LIMIT ?"
+            )
+            params: list[object] = []
+            if chat:
+                params.append(chat)
+            params.append(last)
+            rows = list(conn.execute(query, params).fetchall())
+            rows.reverse()
+        else:
+            query = (
+                "SELECT * FROM messages " + ("WHERE chat_id = ? " if chat else "")
+                + "ORDER BY timestamp, id LIMIT 100000"
+            )
+            params = []
+            if chat:
+                params.append(chat)
+            rows = conn.execute(query, params).fetchall()
         if not rows:
             _fail("No messages. Import a chat first with pamyat import.")
-        if last:
-            rows = rows[-last:]
         lines = ollama_client.format_messages(rows)
         try:
             tasks = ollama_client.extract_tasks(
@@ -860,7 +920,7 @@ def doctor_cmd(ctx: typer.Context) -> None:
     ollama_ok = False
     ollama_detail = "not running"
     try:
-        response = httpx.get(f"{settings.ollama_url}/api/tags", timeout=2.0)
+        response = httpx.get(f"{settings.ollama_url}/api/tags", timeout=2.0, trust_env=False)
         response.raise_for_status()
         models = response.json().get("models", [])
         names = [str(model.get("name", "")) for model in models]
