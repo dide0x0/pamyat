@@ -51,7 +51,7 @@
 
 - First release on PyPI. `pip install pamyat` now works, and the README install section points to it.
 - Publishing runs from a GitHub release through `publish.yml` with a PyPI trusted publisher, so no API token is stored.
-- Adds an Arabic README with a language switch, a good first issue template, a security policy, and handoff notes for future maintainers.
+- Adds an Arabic README with a language switch, a good first issue template, a security policy.
 - No code changes.
 
 ## 0.6.0 - 2026-12-27
