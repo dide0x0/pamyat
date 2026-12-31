@@ -106,7 +106,7 @@ def _block_text(value: Any) -> str:
                 visit(nested)
 
     visit(value)
-    return " ".join(parts).strip()
+    return html_lib.unescape(" ".join(parts).strip())
 
 
 
@@ -254,7 +254,7 @@ class SlackImporter(BaseImporter):
                         for key in ("fallback", "title", "pretext", "text"):
                             value = attachment.get(key)
                             if isinstance(value, str) and value.strip():
-                                parts.append(value.strip())
+                                parts.append(html_lib.unescape(value.strip()))
                                 break
                 files = item.get("files")
                 if isinstance(files, list):
@@ -264,11 +264,11 @@ class SlackImporter(BaseImporter):
                         for key in ("title", "name", "mimetype"):
                             value = file_info.get(key)
                             if isinstance(value, str) and value.strip():
-                                parts.append(value.strip())
+                                parts.append(html_lib.unescape(value.strip()))
                                 break
                 if not parts:
                     blocks = item.get("blocks")
-                    block_summary = _block_text(blocks)
+                    block_summary = _clean_text(_block_text(blocks), users, channels)
                     if block_summary:
                         parts.append(block_summary)
                 text = " ".join(parts).strip()
