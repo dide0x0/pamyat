@@ -157,7 +157,10 @@ def test_knn_with_filters(db, embedder):
     results = vector.search(db, qvec, k=5, sender="سارة")
     assert results
     ids = [r[0] for r in results]
-    senders = [db.execute("SELECT sender FROM messages WHERE id = ?", (i,)).fetchone()[0] for i in ids]
+    senders = [
+        db.execute("SELECT sender FROM messages WHERE id = ?", (i,)).fetchone()[0]
+        for i in ids
+    ]
     assert all(s == "سارة" for s in senders)
 
 
@@ -189,11 +192,12 @@ def test_knn_fallback_cosine_when_overfetch_misses(db):
 
 def test_vector_add_many_stores_embeddings(db, embedder):
     from pamyat.models import Message
-    from pamyat.storage import insert_message
     from pamyat.search import vector
+    from pamyat.storage import insert_message
 
-    insert_message(db, Message("whatsapp", "c", "أحمد", __import__("datetime").datetime(2024, 1, 15, 9, 0), "hello"))
-    insert_message(db, Message("whatsapp", "c", "سارة", __import__("datetime").datetime(2024, 1, 15, 9, 1), "hi"))
+    when = __import__("datetime").datetime(2024, 1, 15, 9, 0)
+    insert_message(db, Message("whatsapp", "c", "أحمد", when, "hello"))
+    insert_message(db, Message("whatsapp", "c", "سارة", when.replace(minute=1), "hi"))
     db.commit()
     ids = [r[0] for r in db.execute("SELECT id FROM messages ORDER BY id").fetchall()]
     vecs = [[1.0] + [0.0] * 7, [0.0, 1.0] + [0.0] * 6]

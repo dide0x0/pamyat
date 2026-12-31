@@ -14,18 +14,14 @@ from collections.abc import Callable
 from typing import Any
 
 from .config import Settings
-from .importers import PLATFORMS
 from .context import get_context
+from .importers import PLATFORMS
 from .index.embedder import make_embedder
 from .people import DEFAULT_LIMIT as PEOPLE_DEFAULT_LIMIT
 from .people import list_people as query_people
 from .search.query import parse_query
 from .search.service import MODES, hit_to_dict, normalize_date_range, run_search
-from .storage import (
-    connect,
-    has_vec,
-    iter_messages,
-)
+from .storage import connect, has_vec
 from .storage import list_chats as query_chats
 from .storage import stats as query_stats
 from .summarize import ollama_client
@@ -33,7 +29,8 @@ from .topics import DEFAULT_GAP_HOURS, DEFAULT_LIMIT, build_timeline
 
 SERVER_INSTRUCTIONS = (
     "Память is a local, private archive of the user's imported WhatsApp, Telegram, "
-    "Discord, Signal, and Slack chats. Start with list_chats to see what is available, "
+    "Discord, Signal, Slack, and screenshot OCR messages. Start with list_chats to "
+    "see what is available, "
     "then use search_chats to find messages by topic, sender, chat, platform, or date "
     "range. Queries also accept inline filters such as from:NAME, chat:NAME, "
     "platform:slack, since:YYYY-MM-DD, until:YYYY-MM-DD, quoted phrases, and -word "
@@ -362,7 +359,8 @@ def build_server(settings: Settings) -> Any:
                 only), or "semantic".
             chat: Only search inside this chat name, as shown by list_chats.
             sender: Only messages from this exact sender name.
-            platform: Only messages from whatsapp, telegram, discord, signal, or slack.
+            platform: Only messages from whatsapp, telegram, discord, signal,
+                slack, or screenshot.
             since: Inclusive start date in YYYY-MM-DD format.
             until: Inclusive end date in YYYY-MM-DD format.
             limit: Maximum number of results, from 1 to 100.
@@ -420,7 +418,8 @@ def build_server(settings: Settings) -> Any:
 
         Args:
             chat: Only count messages from this chat name, as shown by list_chats.
-            platform: Only count messages from whatsapp, telegram, discord, signal, or slack.
+            platform: Only count messages from whatsapp, telegram, discord,
+                signal, slack, or screenshot.
             since: Inclusive start date in YYYY-MM-DD format.
             until: Inclusive end date in YYYY-MM-DD format.
             limit: Maximum number of people to return, from 1 to 500.
@@ -451,7 +450,8 @@ def build_server(settings: Settings) -> Any:
 
         Args:
             chat: Only use messages from this chat name, as shown by list_chats.
-            platform: Only use messages from whatsapp, telegram, discord, signal, or slack.
+            platform: Only use messages from whatsapp, telegram, discord,
+                signal, slack, or screenshot.
             since: Inclusive start date in YYYY-MM-DD format.
             until: Inclusive end date in YYYY-MM-DD format.
             gap_hours: Quiet hours between messages before a new topic starts (default 6).

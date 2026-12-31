@@ -23,6 +23,8 @@ keywords = [
     "sqlite-vec",
     "ollama",
     "mcp",
+    "ocr",
+    "screenshot",
 ]
 classifiers = [
     "Development Status :: 3 - Alpha",

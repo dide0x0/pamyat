@@ -9,6 +9,7 @@ from collections.abc import Iterator
 from pathlib import Path
 
 from ..models import Message
+from ..ocr import IMAGE_SUFFIXES
 
 _ENCODINGS = ("utf-8-sig", "utf-8", "cp1252", "cp1256", "latin-1")
 _DAILY_JSON_RE = re.compile(r"^\d{4}-\d{2}-\d{2}\.json$")
@@ -116,6 +117,8 @@ def detect_platform(path: Path | str) -> str:
             "or point to a Slack export folder."
         )
     suffix = path.suffix.lower()
+    if suffix in IMAGE_SUFFIXES:
+        return "screenshot"
     if suffix in (".html", ".htm"):
         return "telegram"
     if suffix == ".json":

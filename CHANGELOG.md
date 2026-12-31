@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- New local OCR for chat screenshots: `pamyat ocr <image>` extracts text with a local Tesseract binary (`--lang`, `--format text|whatsapp`, `--date`, `--json`), and `pamyat import` accepts `.png`, `.jpg`, `.jpeg`, `.webp`, `.tif`, and `.tiff` images through the new `screenshot` platform (sender `OCR`, JPEG EXIF `DateTimeOriginal` or file mtime, chat name from the file stem or `--chat`).
+- OCR results are cached in `ocr_cache` by image SHA-256, engine, engine version, and language. Screenshot fingerprints use the image hash plus engine and version, so re-imports stay idempotent and do not rerun Tesseract.
+- `pamyat doctor` reports whether Tesseract is installed. OCR is fully local: no cloud OCR, no network calls, and no new core dependencies.
+- Docs: README, Arabic README, architecture, FAQ, privacy, MCP guide, troubleshooting, and the OCR design note updated.
+- Lint: `ruff check .` is clean.
+
 ## 0.9.0 - 2026-12-29
 
 - Security: database file is created with mode `0600` (owner-only), including WAL/shm files.

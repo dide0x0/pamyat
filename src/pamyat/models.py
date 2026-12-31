@@ -16,18 +16,27 @@ class Message:
     timestamp: datetime
     text: str
     source_file: str | None = None
+    # Optional content key (for example image hash + OCR engine version) used
+    # instead of the default text/timestamp fingerprint so re-imports stay
+    # idempotent even if the file mtime or OCR text changes slightly.
+    fingerprint_key: str | None = None
 
     def fingerprint(self) -> str:
         """Stable key used to skip duplicate imports."""
-        raw = "\x1f".join(
-            [
-                self.platform,
-                self.chat_id,
-                self.sender,
-                self.timestamp.isoformat(timespec="seconds"),
-                self.text,
-            ]
-        )
+        if self.fingerprint_key is not None:
+            raw = "\x1f".join(
+                [self.platform, self.chat_id, "key", self.fingerprint_key]
+            )
+        else:
+            raw = "\x1f".join(
+                [
+                    self.platform,
+                    self.chat_id,
+                    self.sender,
+                    self.timestamp.isoformat(timespec="seconds"),
+                    self.text,
+                ]
+            )
         return hashlib.sha256(raw.encode("utf-8")).hexdigest()
 
     def to_dict(self) -> dict[str, Any]:

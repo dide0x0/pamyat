@@ -9,6 +9,7 @@ import json
 import sqlite3
 import sys
 from contextlib import ExitStack
+from datetime import datetime
 from enum import StrEnum
 from importlib import resources
 from pathlib import Path
@@ -22,11 +23,12 @@ from rich.markdown import Markdown
 from rich.markup import escape
 from rich.table import Table
 
-from . import __version__
+from . import __version__, ocr
 from .config import Settings
 from .context import MAX_WINDOW, get_context
 from .html_export import render_chat_html
 from .importers import PLATFORMS, looks_like_slack_dir
+from .importers.screenshot import format_whatsapp, resolve_timestamp
 from .index.embedder import fastembed_available, make_embedder, resolved_backend
 from .index.indexer import embed_pending, index_file
 from .mcp_server import build_server, mcp_available
@@ -39,7 +41,7 @@ from .storage import connect, has_vec, iter_messages, list_chats, stats
 from .summarize import ollama_client
 from .topics import DEFAULT_GAP_HOURS, DEFAULT_LIMIT, MAX_LIMIT, build_timeline
 
-_IMPORT_SUFFIXES = frozenset({".txt", ".json", ".html", ".htm"})
+_IMPORT_SUFFIXES = frozenset({".txt", ".json", ".html", ".htm"}) | ocr.IMAGE_SUFFIXES
 
 app = typer.Typer(
     add_completion=False,
@@ -135,7 +137,10 @@ def _collect_import_targets(paths: list[Path], platform: str) -> list[Path]:
             before = len(targets)
             scan(path)
             if len(targets) == before:
-                _fail(f"No supported chat export files found in {path}.")
+                _fail(
+                    f"No supported chat export files found in {path} "
+                    "(.txt, .json, .html, .htm, and image files)."
+                )
         else:
             targets.append(path)
     return targets
@@ -150,7 +155,8 @@ def import_cmd(
         dir_okay=True,
         readable=True,
         help=(
-            "Exported chat files (.txt, .json, .html) or a folder of exports, "
+            "Exported chat files (.txt, .json, .html), chat screenshots "
+            "(.png, .jpg, .jpeg, .webp, .tif, .tiff), or a folder of exports, "
             "including a Slack export folder."
         ),
     ),
@@ -158,7 +164,7 @@ def import_cmd(
         "auto",
         "--platform",
         "-p",
-        help="auto, whatsapp, telegram, discord, signal, or slack.",
+        help=f"auto, {', '.join(PLATFORMS)}.",
     ),
     chat: str | None = typer.Option(
         None, "--chat", help="Custom chat name instead of the file or folder name."
@@ -179,7 +185,7 @@ def import_cmd(
             display_name = f"{path.name}/" if path.is_dir() else path.name
             try:
                 summary = index_file(conn, path, platform=platform, chat_id=chat)
-            except (ValueError, OSError) as exc:
+            except (ValueError, OSError, ocr.OcrError) as exc:
                 _fail(f"Could not read {display_name}: {exc}")
             total_imported += summary.imported
             total_duplicates += summary.duplicates
@@ -250,7 +256,7 @@ def search_cmd(
     platform: str | None = typer.Option(
         None,
         "--platform",
-        help="Only messages from one platform: whatsapp, telegram, discord, signal, or slack.",
+        help=f"Only messages from one platform: {', '.join(PLATFORMS)}.",
     ),
     since: str | None = typer.Option(
         None, "--since", help="Only messages on or after YYYY-MM-DD."
@@ -401,7 +407,7 @@ def topics_cmd(
     platform: str | None = typer.Option(
         None,
         "--platform",
-        help="Only messages from whatsapp, telegram, discord, signal, or slack.",
+        help=f"Only messages from {', '.join(PLATFORMS)}.",
     ),
     since: str | None = typer.Option(
         None, "--since", help="Only messages on or after YYYY-MM-DD."
@@ -501,7 +507,7 @@ def people_cmd(
     platform: str | None = typer.Option(
         None,
         "--platform",
-        help="Only messages from whatsapp, telegram, discord, signal, or slack.",
+        help=f"Only messages from {', '.join(PLATFORMS)}.",
     ),
     since: str | None = typer.Option(
         None, "--since", help="Only messages on or after YYYY-MM-DD."
@@ -615,7 +621,7 @@ def export_cmd(
         str | None,
         typer.Option(
             "--platform",
-            help="Platform to export: whatsapp, telegram, discord, signal, or slack.",
+            help=f"Platform to export: {', '.join(PLATFORMS)}.",
         ),
     ] = None,
     since: Annotated[
@@ -721,6 +727,91 @@ def export_cmd(
         _write_export(output, rendered, len(rows))
         return
     typer.echo(rendered, nl=False)
+
+
+@app.command("ocr")
+def ocr_cmd(
+    ctx: typer.Context,
+    image: Path = typer.Argument(
+        ...,
+        exists=True,
+        dir_okay=False,
+        readable=True,
+        help="Chat screenshot (.png, .jpg, .jpeg, .webp, .tif, .tiff).",
+    ),
+    lang: str = typer.Option(
+        ocr.DEFAULT_LANG,
+        "--lang",
+        help="Tesseract language code, for example ara or ara+eng.",
+    ),
+    engine: str = typer.Option(
+        "auto",
+        "--engine",
+        help="Local OCR engine: auto or tesseract.",
+    ),
+    output_format: str = typer.Option(
+        "text",
+        "--format",
+        help="Output format: text (default) or whatsapp.",
+    ),
+    date: str | None = typer.Option(
+        None,
+        "--date",
+        help="Override the date for --format whatsapp (YYYY-MM-DD).",
+    ),
+    json_output: bool = typer.Option(False, "--json", help="Print results as JSON."),
+) -> None:
+    """Extract text from a chat screenshot locally (no cloud OCR)."""
+    settings = _settings(ctx)
+    chosen_format = output_format.strip().lower()
+    if chosen_format not in ("text", "whatsapp"):
+        _fail(
+            f"Unknown OCR output format: {output_format}. Choices: text, whatsapp"
+        )
+    try:
+        clean_lang = ocr.validate_lang(lang)
+    except ValueError as exc:
+        _fail(str(exc))
+
+    chosen_date = None
+    if date is not None:
+        try:
+            chosen_date = datetime.strptime(date.strip(), "%Y-%m-%d").date()
+        except ValueError:
+            _fail(f"Invalid date: {date!r}. Use YYYY-MM-DD.")
+
+    conn = connect(settings.db_path)
+    try:
+        try:
+            result = ocr.run_ocr(
+                image, engine_name=engine, lang=clean_lang, conn=conn
+            )
+        except ValueError as exc:
+            _fail(str(exc))
+        except (ocr.OcrError, OSError) as exc:
+            _fail(str(exc))
+    finally:
+        conn.close()
+
+    timestamp = resolve_timestamp(image, chosen_date)
+    if json_output:
+        payload: dict[str, Any] = {
+            "text": result.text,
+            "engine": result.engine,
+            "engine_version": result.engine_version,
+            "lang": result.lang,
+            "format": chosen_format,
+            "cached": result.cached,
+        }
+        if chosen_format == "whatsapp":
+            payload["timestamp"] = timestamp.isoformat(timespec="seconds")
+        _emit_json(payload)
+        return
+    if chosen_format == "whatsapp":
+        typer.echo(format_whatsapp(result.text, timestamp), nl=False)
+        return
+    if result.text:
+        typer.echo(result.text)
 
 
 @app.command("summarize")
@@ -937,6 +1028,7 @@ def doctor_cmd(ctx: typer.Context) -> None:
         if backend == "hash"
         else f"{backend} / {settings.embed_model}"
     )
+    ocr_ok, ocr_detail = ocr.engine_status()
     console.print("[bold]Память doctor[/bold]\n")
     checks = [
         (py_ok, "Python", py_version),
@@ -960,6 +1052,7 @@ def doctor_cmd(ctx: typer.Context) -> None:
             if mcp_available()
             else "not installed (pip install 'pamyat[mcp]')",
         ),
+        (ocr_ok, "OCR (Tesseract)", ocr_detail),
         (True, "Embedding engine", embed_detail),
         (ollama_ok, "Ollama", f"{settings.ollama_url} — {ollama_detail}"),
         (

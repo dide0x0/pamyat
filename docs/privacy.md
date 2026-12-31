@@ -10,12 +10,14 @@
 - The database file is created with mode `0600` (owner-only read/write).
 - HTTP requests to Ollama disable environment proxy settings (`trust_env=False`).
 - CSV export sanitizes cells that start with `=`, `+`, `-`, or `@` to prevent formula injection.
+- Screenshot OCR runs the local `tesseract` binary as a subprocess. Images are never sent to a cloud OCR service; OCR text and the local cache stay in your database file.
 
 ## Network
 
 | Operation | Network connection |
 |---|---|
-| `import` | None |
+| `import` (including screenshots) | None; OCR runs the local `tesseract` binary |
+| `ocr` | None; runs the local `tesseract` binary |
 | `search --mode fts` | None |
 | `search` with `PAMYAT_EMBED_BACKEND=hash` | None |
 | `search` with only filters or exclusions (`from:`, `chat:`, `platform:`, dates) | None; the embedding model is not loaded |
@@ -28,7 +30,7 @@
 | `demo` | None |
 
 - Ollama addresses are allowed only if they are `localhost`, `127.0.0.1`, or `::1`. Any other address is refused by `ensure_local_url` before any request is sent.
-- `pamyat doctor` checks `localhost` only, and sends no chats.
+- `pamyat doctor` checks `localhost` only, and sends no chats or images. Its OCR check only runs `tesseract --version` when the local binary exists.
 - `pamyat topics`, `pamyat context`, `pamyat people`, and `pamyat export` read only the local SQLite file and use no model or network.
 - `pamyat mcp` speaks MCP over stdio with the client process you start, and opens no network connection except the local Ollama address used by the summary and task tools.
 - To block any connection, install the package without `[semantic]` and use `PAMYAT_EMBED_BACKEND=hash`. Keyword search stays fully available.
@@ -37,7 +39,8 @@
 
 - It does not open WhatsApp's local database or read your messages directly from the app.
 - It does not upload anything to GitHub, PyPI, or any API.
-- It does not write logs that contain chat text.
+- It does not use cloud OCR or send screenshots anywhere.
+- It does not write logs that contain chat text or OCR output.
 
 ## Tips
 
