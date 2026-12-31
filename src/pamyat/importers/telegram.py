@@ -181,7 +181,7 @@ class TelegramImporter(BaseImporter):
             last_sender = sender
 
             text_matches = re.findall(r'<div class="text">(.*?)</div>', inner, re.DOTALL)
-            text = _strip_tags(text_matches[-1]) if text_matches else ""
+            text = "\n".join(_strip_tags(match) for match in text_matches).strip()
             if not text:
                 continue
 
