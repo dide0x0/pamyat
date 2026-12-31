@@ -1,3 +1,7 @@
+## 0.10.3 - 2026-12-31
+
+- Slack importer now imports edited messages (`message_changed` subtype) using the edited text, and skips deleted messages.
+
 ## 0.10.2 - 2026-12-31
 
 - Slack importer extracts text from Block Kit blocks when a message has no body text.

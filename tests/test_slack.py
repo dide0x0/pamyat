@@ -349,3 +349,36 @@ def test_slack_block_text_fallback(tmp_path):
     messages = list(iter_messages(workspace))
     assert len(messages) == 1
     assert messages[0].text == "Deployed *v2*"
+
+
+def test_slack_message_changed_imports_edited_text(tmp_path):
+    workspace = tmp_path / "workspace"
+    workspace.mkdir(parents=True, exist_ok=True)
+    (workspace / "users.json").write_text("[]", encoding="utf-8")
+    (workspace / "general").mkdir(parents=True, exist_ok=True)
+    import json
+
+    (workspace / "general" / "2024-05-01.json").write_text(
+        json.dumps(
+            [
+                {
+                    "type": "message",
+                    "subtype": "message_changed",
+                    "hidden": True,
+                    "ts": "1714557600.000000",
+                    "message": {
+                        "type": "message",
+                        "user": "U1",
+                        "text": "Edited body",
+                        "ts": "1714557600.000000",
+                    },
+                }
+            ]
+        ),
+        encoding="utf-8",
+    )
+    from pamyat.importers import iter_messages
+
+    messages = list(iter_messages(workspace))
+    assert len(messages) == 1
+    assert messages[0].text == "Edited body"

@@ -219,6 +219,20 @@ class SlackImporter(BaseImporter):
                 continue
             if item.get("type") != "message":
                 continue
+            # Slack records edits as ``message_changed`` events: the wrapper is
+            # usually hidden and carries the edited content in a nested
+            # ``message`` object, so unwrap it and import that version. Deleted
+            # messages are skipped.
+            if item.get("subtype") == "message_changed":
+                nested = item.get("message")
+                if not isinstance(nested, dict):
+                    continue
+                original_ts = item.get("ts")
+                item = dict(nested)
+                if item.get("ts") is None and original_ts is not None:
+                    item["ts"] = original_ts
+            elif item.get("subtype") == "message_deleted":
+                continue
             if item.get("hidden"):
                 continue
             if item.get("subtype") not in _ALLOWED_SUBTYPES:
