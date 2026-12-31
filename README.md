@@ -113,7 +113,7 @@ pamyat ocr screenshot.png --lang ara+eng
 pamyat ocr screenshot.png --format whatsapp --date 2025-01-15
 ```
 
-Import is safe to repeat: importing the same file again adds no duplicate messages. Slack user mentions and channel links become readable names (`@name`, `#channel`), links keep their labels, and join/leave noise is skipped. Slack timestamps are stored in UTC. Each screenshot becomes one message with sender `OCR`, the image's EXIF `DateTimeOriginal` (or file modification time) as its timestamp, and the file name (or `--chat`) as its chat name. OCR results are cached in the database, so re-importing the same image does not run Tesseract again; importing with a newer engine version or a different `--lang` is treated as a new fingerprint. Empty OCR output is skipped.
+Import is safe to repeat: importing the same file again adds no duplicate messages. Slack user mentions and channel links become readable names (`@name`, `#channel`), links keep their labels, join/leave noise is skipped, and messages with only an attachment or file keep that attachment's summary or file name. Slack timestamps are stored in UTC. Each screenshot becomes one message with sender `OCR`, the image's EXIF `DateTimeOriginal` (or file modification time) as its timestamp, and the file name (or `--chat`) as its chat name. OCR results are cached in the database, so re-importing the same image does not run Tesseract again; importing with a newer engine version or a different `--lang` is treated as a new fingerprint. Empty OCR output is skipped.
 
 ### 4. Build the semantic index
 

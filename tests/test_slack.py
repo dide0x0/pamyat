@@ -292,3 +292,29 @@ def test_slack_attachment_fallback_becomes_message(tmp_path):
     assert len(messages) == 1
     assert "Shared a file: report.pdf" in messages[0].text
     assert "report.pdf" in messages[0].text
+
+
+def test_slack_file_only_message_uses_file_name(tmp_path):
+    workspace = tmp_path / "workspace"
+    workspace.mkdir(parents=True, exist_ok=True)
+    (workspace / "users.json").write_text("[]", encoding="utf-8")
+    (workspace / "general").mkdir(parents=True, exist_ok=True)
+    (workspace / "general" / "2024-05-01.json").write_text(
+        json.dumps(
+            [
+                {
+                    "type": "message",
+                    "user": "U1",
+                    "text": "   ",
+                    "ts": "1714557600.000000",
+                    "files": [{"title": "Budget", "name": "budget.xlsx"}],
+                }
+            ]
+        ),
+        encoding="utf-8",
+    )
+    from pamyat.importers import iter_messages
+
+    messages = list(iter_messages(workspace))
+    assert len(messages) == 1
+    assert messages[0].text == "Budget"

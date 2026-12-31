@@ -215,7 +215,7 @@ class SlackImporter(BaseImporter):
                     for file_info in files:
                         if not isinstance(file_info, dict):
                             continue
-                        for key in ("name", "title", "mimetype"):
+                        for key in ("title", "name", "mimetype"):
                             value = file_info.get(key)
                             if isinstance(value, str) and value.strip():
                                 parts.append(value.strip())
