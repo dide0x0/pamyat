@@ -1,3 +1,8 @@
+## 0.10.1 - 2026-12-31
+
+- Slack importer: messages with no body text but with attachments or files now import their attachment fallback/title and file names instead of being skipped.
+- Added a test for the new Slack attachment fallback behavior.
+
 # Changelog
 
 ## 0.10.0 - 2026-12-31

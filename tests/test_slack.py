@@ -262,3 +262,33 @@ def test_cli_import_empty_folder_fails_cleanly(tmp_path):
     assert result.exit_code == 1
     assert "No supported chat export files found" in result.output
     assert "Traceback" not in result.output
+
+
+def test_slack_attachment_fallback_becomes_message(tmp_path):
+    workspace = tmp_path / "workspace"
+    workspace.mkdir(parents=True, exist_ok=True)
+    (workspace / "users.json").write_text("[]", encoding="utf-8")
+    (workspace / "general").mkdir(parents=True, exist_ok=True)
+    import json
+
+    (workspace / "general" / "2024-05-01.json").write_text(
+        json.dumps(
+            [
+                {
+                    "type": "message",
+                    "user": "U1",
+                    "text": "",
+                    "ts": "1714557600.000000",
+                    "attachments": [{"fallback": "Shared a file: report.pdf"}],
+                    "files": [{"name": "report.pdf"}],
+                }
+            ]
+        ),
+        encoding="utf-8",
+    )
+    from pamyat.importers import iter_messages
+
+    messages = list(iter_messages(workspace))
+    assert len(messages) == 1
+    assert "Shared a file: report.pdf" in messages[0].text
+    assert "report.pdf" in messages[0].text

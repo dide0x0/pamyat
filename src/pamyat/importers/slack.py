@@ -197,6 +197,31 @@ class SlackImporter(BaseImporter):
                 continue
             text = _clean_text(item.get("text"), users, channels)
             if not text:
+                # Fall back to attachment/file summaries when a message has no
+                # body text (common for file shares and link unfurls).
+                parts = []
+                attachments = item.get("attachments")
+                if isinstance(attachments, list):
+                    for attachment in attachments:
+                        if not isinstance(attachment, dict):
+                            continue
+                        for key in ("fallback", "title", "pretext", "text"):
+                            value = attachment.get(key)
+                            if isinstance(value, str) and value.strip():
+                                parts.append(value.strip())
+                                break
+                files = item.get("files")
+                if isinstance(files, list):
+                    for file_info in files:
+                        if not isinstance(file_info, dict):
+                            continue
+                        for key in ("name", "title", "mimetype"):
+                            value = file_info.get(key)
+                            if isinstance(value, str) and value.strip():
+                                parts.append(value.strip())
+                                break
+                text = " ".join(parts).strip()
+            if not text:
                 continue
             try:
                 timestamp = datetime.fromtimestamp(seconds, tz=UTC).replace(
