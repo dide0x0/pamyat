@@ -1,3 +1,8 @@
+## 0.10.2 - 2026-12-31
+
+- Slack importer extracts text from Block Kit blocks when a message has no body text.
+- Slack importer keeps attachment and file summaries for body-less messages.
+
 ## 0.10.1 - 2026-12-31
 
 - Slack importer: messages with no body text but with attachments or files now import their attachment fallback/title and file names instead of being skipped.
