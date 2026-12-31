@@ -9,7 +9,8 @@ Few layers, one responsibility per layer, and one SQLite file. Adding a new plat
 ```
 CLI (Typer) + MCP server (mcp_server.py, stdio)
    │
-   ├── import  → importers/ (files or Slack folders) → storage.insert_message → messages + messages_fts
+   ├── import  → importers/ (files, Slack folders, or screenshots via ocr.py) → storage.insert_message → messages + messages_fts
+   ├── ocr     → ocr.py → local Tesseract binary or OcrEngine → text / WhatsApp-format output
    ├── embed   → index/embedder → index/indexer → message_vectors (+ vec_messages)
    ├── search  → search/query → search/fts + search/vector → search/hybrid (RRF)
    ├── context → context.py → same-chat neighbors from storage
@@ -30,6 +31,7 @@ One file: `pamyat.db` (default in `~/.pamyat/`).
 | `messages_fts` | FTS5 on text, sender, chat, and light stems after Arabic normalization |
 | `message_vectors` | Portable copy of the vectors (BLOB float32) |
 | `vec_messages` | `vec0` table from `sqlite-vec` when available (created automatically) |
+| `ocr_cache` | Local OCR results keyed by image SHA-256, engine, engine version, and language |
 | `meta` | Vector dimension, backend, and model name |
 
 ### Why a separate FTS5 with normalized text?
@@ -111,14 +113,15 @@ The embedded text is `"{sender}: {text}"` so that searches like "وعود أحم
 
 ## Import
 
-The CLI resolves folder arguments before importing: a folder that looks like a Slack export is kept whole, while any other folder is scanned recursively for `.txt`, `.json`, `.html`, and `.htm` files. Hidden entries are skipped, resolved paths are tracked to avoid symlink loops, and a folder with no supported files fails with a clear message.
+The CLI resolves folder arguments before importing: a folder that looks like a Slack export is kept whole, while any other folder is scanned recursively for `.txt`, `.json`, `.html`, `.htm`, and image files (`.png`, `.jpg`, `.jpeg`, `.webp`, `.tif`, `.tiff`). Hidden entries are skipped, resolved paths are tracked to avoid symlink loops, and a folder with no supported files fails with a clear message.
 
 - **WhatsApp:** automatic detection of the Android format (`date - sender: text`) and the iOS format (`[date] sender: text`). It supports `ص/م` and `AM/PM`, seconds, and multiple date formats, joins following lines as a continuation of the previous message, and skips system messages.
 - **Telegram:** Desktop JSON (a list of messages or an object with `messages`), plain text or a list of parts, skips service messages and messages with no text. Desktop HTML exports (`messages.html`) are also parsed: service messages are skipped, `joined` messages reuse the previous sender, `<br>` becomes a newline, HTML entities are unescaped, and the chat name comes from `<title>` (or `--chat`).
 - **Discord:** DiscordChatExporter JSON. A JSON file with a `channel` object next to `messages` is detected as Discord instead of Telegram. Keeps `Default` and `Reply` messages with text, uses the author's nickname when present (falling back to the username), and skips system events and attachment-only messages.
 - **Signal:** Signal Desktop plain-text export (`[YYYY-MM-DD, HH:MM:SS] Sender: text`). A `.txt` file whose first lines match that header is detected as Signal instead of WhatsApp. Joins following lines as a continuation of the previous message and skips system lines without a sender.
 - **Slack:** workspace export folder (`users.json`, `channels.json` or `groups.json`, and one folder per channel with daily `YYYY-MM-DD.json` files), a single channel folder, or one daily JSON file. A plain JSON list whose first records look like Slack messages (a `ts` field, no `date`, plus `user`, `subtype`, or `bot_id`) is detected as Slack. Folder detection accepts Slack meta files or daily JSON files one or two levels deep. User mentions resolve to display names from `users.json` (falling back to the mention label or id), channel links become `#name`, links keep their labels as `label (url)`, `mailto:` links without a label show the address, date specials use their label, and HTML entities are decoded. Messages keep subtypes `thread_broadcast`, `bot_message`, `file_share`, and `me_message`; joins, leaves, and other system events are skipped, as are hidden, empty, or timestamp-less messages. Sender falls back from the user's display name to the message `username`, `bot_profile.name`, user id, `bot_id`, then `unknown`. Unix timestamps are stored as naive UTC to the second. The chat name defaults to the channel folder name and can be overridden with `--chat`.
-- **Fingerprint:** SHA-256 over `(platform, chat_id, sender, timestamp, text)`. Re-importing does not repeat messages.
+- **Screenshot (local OCR):** `.png`, `.jpg`, `.jpeg`, `.webp`, `.tif`, and `.tiff` images are detected by suffix or `--platform screenshot`. `ScreenshotImporter` runs local Tesseract through `ocr.py` (no network), producing one message per image with `sender="OCR"`, `chat_id` = `--chat` or the file stem, and timestamp from JPEG EXIF `DateTimeOriginal` or file mtime. Empty OCR output is skipped. Results are cached in `ocr_cache` by image SHA-256, engine, engine version, and language, so re-importing the same image does not run Tesseract again. The fingerprint uses the image hash plus engine and version instead of OCR text, keeping re-imports idempotent even if OCR output changes slightly. `pamyat ocr <image>` exposes the same engine directly with text/WhatsApp output and `--json`.
+- **Fingerprint:** SHA-256 over `(platform, chat_id, sender, timestamp, text)`, or over `(platform, chat_id, image hash + engine + engine version)` for screenshots. Re-importing does not repeat messages.
 
 ## Summaries
 
@@ -149,5 +152,5 @@ The embedding model is loaded once per server process and reused across searches
 
 ## Growth direction
 
-- OCR: an optional local-only stage before import that extracts text from screenshots. See [design-arabic-ocr.md](design-arabic-ocr.md).
+- OCR: local Tesseract support for screenshots is implemented (`pamyat ocr` and the `screenshot` importer). Additional local engines (Surya, Apple Vision), bubble/sender attribution, and accuracy evaluation remain future work; see [design-arabic-ocr.md](design-arabic-ocr.md).
 - A desktop shell is not planned for now (Tauri v2 was closed as not planned in #41).

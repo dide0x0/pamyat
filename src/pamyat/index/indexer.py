@@ -7,6 +7,8 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from ..importers import iter_messages
+from ..importers.screenshot import ScreenshotImporter
+from ..ocr import IMAGE_SUFFIXES, OcrEngine
 from ..search import vector as vector_store
 from ..storage import insert_message
 from .embedder import Embedder
@@ -24,12 +26,25 @@ def index_file(
     path: Path | str,
     platform: str = "auto",
     chat_id: str | None = None,
+    *,
+    ocr_engine: OcrEngine | None = None,
 ) -> ImportSummary:
     """Import one exported chat and add FTS rows. Embeddings are added later."""
     path = Path(path)
+    is_screenshot = (
+        path.is_file() and path.suffix.lower() in IMAGE_SUFFIXES
+        if platform in ("auto", "")
+        else platform.lower() == "screenshot"
+    )
+    if is_screenshot:
+        messages = ScreenshotImporter(engine=ocr_engine, cache=conn).parse(
+            path, chat_id=chat_id
+        )
+    else:
+        messages = iter_messages(path, platform=platform, chat_id=chat_id)
     imported = 0
     duplicates = 0
-    for message in iter_messages(path, platform=platform, chat_id=chat_id):
+    for message in messages:
         message.source_file = str(path)
         if insert_message(conn, message):
             imported += 1

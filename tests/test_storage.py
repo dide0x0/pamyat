@@ -1,11 +1,11 @@
 import os
-import sys
 import sqlite3
+import sys
 
 import pytest
 
 from pamyat.models import Message
-from pamyat.storage import connect, _migrate_fts, fetch_messages, insert_message
+from pamyat.storage import _migrate_fts, connect, fetch_messages, insert_message
 
 
 @pytest.mark.skipif(sys.platform == "win32", reason="chmod 0600 is POSIX-only")
@@ -47,8 +47,9 @@ def test_migrate_fts_does_not_swallow_errors():
 def test_fetch_messages_keeps_input_order(tmp_path):
     conn = connect(tmp_path / "p.db")
     try:
-        insert_message(conn, Message("whatsapp", "c", "أحمد", __import__("datetime").datetime(2024, 1, 15, 9, 0), "m1"))
-        insert_message(conn, Message("whatsapp", "c", "سارة", __import__("datetime").datetime(2024, 1, 15, 9, 1), "m2"))
+        when = __import__("datetime").datetime(2024, 1, 15, 9, 0)
+        insert_message(conn, Message("whatsapp", "c", "أحمد", when, "m1"))
+        insert_message(conn, Message("whatsapp", "c", "سارة", when.replace(minute=1), "m2"))
         conn.commit()
         ids = [2, 1]
         result = fetch_messages(conn, ids)

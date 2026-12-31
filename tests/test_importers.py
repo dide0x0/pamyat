@@ -1,5 +1,5 @@
 import json
-from datetime import datetime
+from datetime import UTC, datetime
 
 from pamyat.importers import detect_platform, iter_messages
 from pamyat.importers.whatsapp import parse_datetime
@@ -61,7 +61,7 @@ def test_system_lines_are_skipped(tmp_path):
 
 def test_telegram_unixtime_uses_utc(tmp_path):
     import json
-    from datetime import datetime, timezone
+    from datetime import datetime
 
     payload = {
         "name": "Work",
@@ -80,7 +80,7 @@ def test_telegram_unixtime_uses_utc(tmp_path):
 
     messages = list(iter_messages(path))
     assert messages[0].timestamp == datetime.fromtimestamp(
-        1706782200, tz=timezone.utc
+        1706782200, tz=UTC
     ).replace(tzinfo=None)
 
 

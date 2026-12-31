@@ -4,7 +4,8 @@
 
 No. Everything is stored in one SQLite file on your device. The tool only contacts
 `localhost` (for Ollama summaries), apart from the one-time embedding model download when
-you install the `[semantic]` extra. See [privacy.md](privacy.md).
+you install the `[semantic]` extra. Screenshot OCR runs the local `tesseract` binary and
+never uses a cloud OCR service. See [privacy.md](privacy.md).
 
 ### Which WhatsApp exports work?
 
@@ -68,7 +69,36 @@ pamyat import exports/
 ```
 
 Hidden entries are skipped, Slack export folders are kept whole, and other folders are
-scanned for `.txt`, `.json`, `.html`, and `.htm` files.
+scanned for `.txt`, `.json`, `.html`, `.htm`, and image files (`.png`, `.jpg`, `.jpeg`,
+`.webp`, `.tif`, `.tiff`).
+
+### Can I import chat screenshots?
+
+Yes, with fully local OCR. Install [Tesseract](https://github.com/tesseract-ocr/tesseract)
+and its Arabic language data (`ara`, plus `eng` for mixed text), and make sure `tesseract`
+is on `PATH`. Check with `pamyat doctor`, which shows an `OCR (Tesseract)` line. Then
+import image files or a folder that contains them:
+
+```bash
+pamyat import screenshot.png --chat "فريق العمل"
+pamyat ocr screenshot.png --lang ara+eng
+pamyat ocr screenshot.png --format whatsapp --date 2025-01-15
+```
+
+Each image becomes one message with platform `screenshot` and sender `OCR`. The timestamp
+comes from JPEG EXIF `DateTimeOriginal`, falling back to the file modification time; the
+chat name is the file name (or `--chat`). Results are cached in the database by image hash,
+Tesseract version, and language, so re-importing the same image skips OCR, and importing
+the same image again adds no duplicate. `pamyat ocr` supports `--json`, and
+`--format whatsapp` prints a synthetic WhatsApp-style line (with `--date` to override the
+date) that the WhatsApp importer can read back. Nothing is sent to a cloud OCR service.
+
+### Does OCR need internet or an API key?
+
+No. OCR runs the local `tesseract` binary on your machine. Images and extracted text stay
+on your device, and the only network free path is the same as the rest of the tool: no
+network for OCR, only `localhost` for Ollama summaries/tasks and an optional one-time
+`fastembed` model download.
 
 ### Why does search not find a word with a different form?
 
@@ -103,12 +133,13 @@ You can also write `from:"أحمد"` in the query itself.
 
 ### How do I search one platform only?
 
-Use `--platform` with `whatsapp`, `telegram`, `discord`, `signal`, or `slack`, or write the
-filter in the query:
+Use `--platform` with `whatsapp`, `telegram`, `discord`, `signal`, `slack`, or
+`screenshot`, or write the filter in the query:
 
 ```bash
 pamyat search "deploy" --platform slack
 pamyat search "deploy platform:slack"
+pamyat search "موعد السفر" --platform screenshot
 ```
 
 ### Can I put filters directly in the search query?

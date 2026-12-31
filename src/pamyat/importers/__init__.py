@@ -8,6 +8,7 @@ from pathlib import Path
 from ..models import Message
 from .base import BaseImporter, detect_platform, looks_like_slack_dir, read_text_auto
 from .discord import DiscordImporter
+from .screenshot import ScreenshotImporter
 from .signal import SignalImporter
 from .slack import SlackImporter
 from .telegram import TelegramImporter
@@ -19,6 +20,7 @@ _IMPORTERS: dict[str, BaseImporter] = {
     "discord": DiscordImporter(),
     "signal": SignalImporter(),
     "slack": SlackImporter(),
+    "screenshot": ScreenshotImporter(),
 }
 
 PLATFORMS = tuple(_IMPORTERS)
@@ -44,6 +46,7 @@ __all__ = [
     "BaseImporter",
     "DiscordImporter",
     "PLATFORMS",
+    "ScreenshotImporter",
     "SignalImporter",
     "SlackImporter",
     "TelegramImporter",

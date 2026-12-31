@@ -1,6 +1,6 @@
 # MCP setup
 
-`pamyat mcp` starts a local [Model Context Protocol](https://modelcontextprotocol.io) server over stdio. MCP clients such as Cursor, Claude Desktop, and other local agents can then search imported chats. Chat data stays on this device. Summaries and task extraction still talk only to local Ollama.
+`pamyat mcp` starts a local [Model Context Protocol](https://modelcontextprotocol.io) server over stdio. MCP clients such as Cursor, Claude Desktop, and other local agents can then search imported chats, including OCR text from screenshots imported with the `screenshot` platform. Chat data stays on this device. Summaries and task extraction still talk only to local Ollama.
 
 ## Install the MCP extra
 
@@ -89,12 +89,12 @@ Restart the client after saving the file.
 
 | Tool | Arguments | What it returns |
 |---|---|---|
-| `search_chats` | `query` (required); `mode` (`hybrid`, `fts`, or `semantic`, default `hybrid`); `chat`; `sender`; `platform` (`whatsapp`, `telegram`, `discord`, `signal`, or `slack`); `since`; `until` (`YYYY-MM-DD`, inclusive); `limit` (1–100, default 10) | Matching messages, same shape as `pamyat search --json` |
+| `search_chats` | `query` (required); `mode` (`hybrid`, `fts`, or `semantic`, default `hybrid`); `chat`; `sender`; `platform` (`whatsapp`, `telegram`, `discord`, `signal`, `slack`, or `screenshot`); `since`; `until` (`YYYY-MM-DD`, inclusive); `limit` (1–100, default 10) | Matching messages, same shape as `pamyat search --json` |
 | `list_chats` | none | Imported chats with platform, message count, and first/last timestamps |
 | `chat_stats` | none | Message, chat, and embedding counts |
 | `message_context` | `message_id` (required); `before` (0–50, default 2); `after` (0–50, default 2) | One message with its neighbors from the same chat and platform, same shape as `pamyat context --json` |
-| `list_people` | `chat`; `platform`; `since`; `until`; `limit` (1–500, default 50) | `total` plus senders ranked by message count with chats, platforms, and first/last timestamps |
-| `topic_timeline` | `chat`; `platform` (`whatsapp`, `telegram`, `discord`, `signal`, or `slack`); `since`; `until`; `gap_hours` (default 6); `limit` (1–200, default 20) | Chronological topic bursts with keywords and participants. No model or network. |
+| `list_people` | `chat`; `platform` (`whatsapp`, `telegram`, `discord`, `signal`, `slack`, or `screenshot`); `since`; `until`; `limit` (1–500, default 50) | `total` plus senders ranked by message count with chats, platforms, and first/last timestamps |
+| `topic_timeline` | `chat`; `platform` (`whatsapp`, `telegram`, `discord`, `signal`, `slack`, or `screenshot`); `since`; `until`; `gap_hours` (default 6); `limit` (1–200, default 20) | Chronological topic bursts with keywords and participants. No model or network. |
 | `summarize_chat` | `chat`; `last`; `model` | Arabic summary from local Ollama, using the fixed sections |
 | `extract_tasks` | `chat`; `last`; `model` | Commitments as a `tasks` list with who, what, and when, from local Ollama |
 

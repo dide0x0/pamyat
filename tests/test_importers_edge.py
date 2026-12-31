@@ -145,6 +145,7 @@ def test_signal_edge_cases(tmp_path):
 
 def test_slack_skips_invalid_ts(tmp_path):
     import json
+
     from pamyat.importers.slack import SlackImporter
 
     workspace = tmp_path / "workspace"

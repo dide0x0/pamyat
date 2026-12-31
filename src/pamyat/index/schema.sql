@@ -35,3 +35,15 @@ CREATE TABLE IF NOT EXISTS message_vectors (
     dim        INTEGER NOT NULL,
     embedding  BLOB NOT NULL
 );
+
+-- Local OCR results cache: skip re-running Tesseract for the same image,
+-- engine version, and language.
+CREATE TABLE IF NOT EXISTS ocr_cache (
+    image_sha256   TEXT NOT NULL,
+    engine         TEXT NOT NULL,
+    engine_version TEXT NOT NULL,
+    lang           TEXT NOT NULL,
+    text           TEXT NOT NULL,
+    created_at     TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')),
+    PRIMARY KEY (image_sha256, engine, engine_version, lang)
+);

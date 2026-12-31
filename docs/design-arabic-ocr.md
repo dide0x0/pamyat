@@ -1,7 +1,8 @@
 # Design: Arabic OCR for chat screenshots
 
-> Design note only — no code is implemented yet.
-> Status: proposed, not scheduled. 100% local: no cloud OCR.
+> Status: v1 implemented with a local Tesseract engine (`pamyat ocr`,
+> `screenshot` importer, and `ocr_cache`). Extra engines, bubble layout, and
+> batch progress remain future work. 100% local: no cloud OCR.
 
 ## Goal
 
@@ -16,71 +17,82 @@ sending images off the device.
 - No perfect layout reconstruction; best-effort text only.
 - No handwriting recognition in v1.
 
-## Open questions (from issue #40) — decisions
+## Decisions
 
 | Question | Decision |
 |---|---|
-| Engine | Pluggable local engines: Tesseract as the always-available CPU fallback, Surya as an optional high-accuracy extra, and Apple Vision on macOS behind an extra. |
+| Engine | v1 runs the system `tesseract` binary directly through the `OcrEngine` protocol. Surya and Apple Vision remain future options behind extras, not implemented yet. |
 | Output format | Plain text to stdout by default; new `screenshot` importer for files. Reusing the WhatsApp `.txt` format is supported via `--format whatsapp` for compatibility, but is not the default because OCR cannot recover real timestamps/senders reliably. |
-| Bubble detection / sender | Deferred to v2; v1 treats the whole image (or each detected text block) as one message. |
-| Timestamps | From file mtime or EXIF `DateTimeOriginal`; if absent, require `--date`. Never fabricate. |
-| Performance | Batch, cache by image hash, progress bar. |
+| Bubble detection / sender | Deferred to v2; v1 treats the whole image as one message with sender `OCR`. |
+| Timestamps | JPEG EXIF `DateTimeOriginal` first (pure-Python reader, no extra dependency), then file mtime. `--date YYYY-MM-DD` overrides the date for `pamyat ocr --format whatsapp`. Never fabricate. |
+| Performance | Results are cached in `ocr_cache` by image hash, engine, engine version, and language; parallel batch processing and progress bars are future work. |
 
 ## Engine selection
 
 Every engine runs on the local machine. Accuracy on Arabic chat screenshots
-depends on the engine and on image quality, so measure it on a screenshot set
-before publishing any accuracy claim.
+depends on the engine and on image quality, so no accuracy claim is published
+until it is measured on a screenshot set.
 
-| Engine | Runs on | License / notes |
-|---|---|---|
-| Tesseract 5 (`ara`) | CPU, all platforms | Open source (Apache-2.0); needs the system binary and `tesseract-lang` |
-| Surya | GPU preferred | Check the license terms before use or redistribution; heavier install (torch) |
-| Apple Vision / Live Text | macOS | Platform only, behind an extra |
-| EasyOCR / PaddleOCR | CPU or GPU | Optional third engines; not recommended defaults for Arabic |
+| Engine | Runs on | Status | License / notes |
+|---|---|---|---|
+| Tesseract 5 (`ara`) | CPU, all platforms | Implemented | Open source (Apache-2.0); needs the system binary and language data such as `tesseract-lang` or `tesseract-ocr-ara` |
+| Surya | GPU preferred | Not implemented | Check the license terms before use or redistribution; heavier install (torch) |
+| Apple Vision / Live Text | macOS | Not implemented | Platform only, behind an extra |
+| EasyOCR / PaddleOCR | CPU or GPU | Not implemented | Optional third engines; not recommended defaults for Arabic |
 
-### Recommendation
+### v1 selection
 
-- **Always-available fallback** (`pamyat[ocr-tesseract]`): Tesseract (`ara` +
-  `ara+eng` for mixed text). CPU-only, small dependency, works everywhere.
-- **High-accuracy extra** (`pamyat[ocr]`): Surya, when a usable GPU is present.
-  Still fully local at runtime.
-- **Platform-only bonus**: Apple Vision / Live Text on macOS, behind a flag.
-  Not the default because it is not portable.
-- No cloud engine.
+- `--engine auto` (default): use the system `tesseract` binary when it is on
+  `PATH`; otherwise fail with an install hint.
+- `--engine tesseract`: use Tesseract or fail with the same hint.
+- Unknown engine names fail before the image is read.
+- No cloud engine and no fallback to a network service.
 
-### Auto-selection order
+### Future auto-selection (not implemented)
 
-1. If `pamyat[ocr]` (Surya) is installed **and** a usable GPU is detected → Surya.
-2. Else if the `tesseract` binary is on `PATH` → Tesseract.
-3. Else if running on macOS and the Vision extra is installed → Apple Vision.
-4. Else → error with an install hint (`pip install 'pamyat[ocr]'` or
-   `brew/apt install tesseract tesseract-lang-ara`).
+1. If Surya is installed **and** a usable GPU is detected → Surya.
+2. Else if `tesseract` is on `PATH` → Tesseract.
+3. Else if running on macOS and Apple Vision is available → Apple Vision.
+4. Else → error with an install hint.
 
 ## Output format
 
 ### `pamyat ocr <image>`
 
-- Prints extracted text to stdout (UTF-8), one text block per detected region,
-  in reading order.
-- `--lang` (default `ara`; allow `ara+eng`).
+- Prints extracted text to stdout (UTF-8, cleaned line endings and trailing
+  spaces). Tesseract runs with `--psm 6` and the output is best-effort text.
+- `--lang` (default `ara`; accepts validated Tesseract language lists such as
+  `ara+eng`; invalid values fail before OCR runs).
 - `--format {text,whatsapp}` (default `text`). `whatsapp` emits best-effort
-  `[date, time] Sender: text` lines using `--date` / file mtime; clearly marked
-  as synthetic.
-- `--date YYYY-MM-DD` (optional; defaults to file mtime).
-- `--engine {auto,tesseract,surya,apple}` (default `auto`).
-- Exit non-zero with a readable message if no engine is available.
+  `[DD/MM/YYYY, HH:MM] OCR: text` lines with continuation lines, using EXIF /
+  file mtime and the optional date override.
+- `--date YYYY-MM-DD` (optional; overrides the date while keeping the detected
+  time of day).
+- `--engine {auto,tesseract}` (default `auto`).
+- `--json` prints text, engine, engine version, language, output format, cache
+  flag, and (for `whatsapp`) the timestamp.
+- Exit non-zero with a readable message if no engine is available, the image
+  cannot be read, Tesseract fails, or Tesseract times out (120 seconds).
+- OCR results are cached in the database named by `--db` / `PAMYAT_DB`
+  (default `~/.pamyat/pamyat.db`).
 
 ### `screenshot` importer
 
-- Accepts image files (`.png`, `.jpg`, `.jpeg`, `.webp`, `.tif`).
-- Creates one message per image (or per detected text block in v2).
-- `timestamp` = EXIF `DateTimeOriginal` → file mtime → `--date` → error.
-- `sender` = `OCR` (v1); bubble-based attribution is v2.
-- `text` = normalized via the existing `normalize_for_search` (Arabic
-  normalization in `textnorm.py`).
-- `fingerprint` = SHA-256(image bytes) + engine + engine version, so re-import
-  is idempotent.
+- Accepts image files (`.png`, `.jpg`, `.jpeg`, `.webp`, `.tif`, `.tiff`) by
+  suffix or `--platform screenshot`; folders of mixed exports include them.
+- Creates one message per image with `platform = "screenshot"`,
+  `sender = "OCR"`, and `chat_id` = `--chat` or the file stem.
+- `timestamp` = EXIF `DateTimeOriginal` (JPEG) → file mtime.
+- `text` = cleaned OCR output (empty output is skipped), stored through the
+  existing `storage.insert_message` path so Arabic normalization and light
+  stems reach `messages_fts` unchanged.
+- `fingerprint` = SHA-256 over platform, chat, and a key made of
+  `sha256(image bytes) + engine + engine version`. Re-importing the same image
+  is a duplicate even if the OCR text changes slightly; a newer engine version
+  or a different chat is treated as a new message.
+- Cache: `ocr_cache(image_sha256, engine, engine_version, lang, text,
+  created_at)` skips Tesseract on re-import for the same image, engine version,
+  and language.
 
 ## Bubble detection / sender attribution (v2, not v1)
 
@@ -93,69 +105,71 @@ Best-effort, heuristic only:
 
 ## Timestamp parsing
 
-- Prefer EXIF `DateTimeOriginal` (local time, stored as naive ISO).
+- Prefer JPEG EXIF `DateTimeOriginal` (local time, stored as naive ISO).
 - Fall back to file mtime.
-- If neither is plausible, require `--date`.
-- Platform-specific UI timestamps (e.g. "Yesterday 14:30") are **not** parsed in v1.
+- `pamyat ocr --format whatsapp --date YYYY-MM-DD` overrides the date only.
+- Platform-specific UI timestamps (e.g. "Yesterday 14:30") are **not** parsed
+  in v1.
 
 ## Performance
 
-- Process images in batches; show progress (count + ETA).
-- Cache results by `SHA-256(image) + engine + version` in a small SQLite table
-  (`ocr_cache`) to skip re-runs.
-- Limit parallelism to CPU count / 2 for CPU engines; GPU engines run serially.
+- v1 caches results by `SHA-256(image) + engine + version + language` in
+  `ocr_cache` to skip re-runs.
+- Batch progress (count + ETA) and CPU/GPU parallelism are future work.
 
 ## Accuracy targets
 
 - Metric: character error rate (CER) and word error rate (WER) vs. manual
   transcription.
 - Target (v1): ≤ 10% CER on clean digital screenshots of Arabic chat UI for the
-  chosen default engine on the user's machine.
-- Low-confidence results (engine confidence < 0.8, or empty output) are flagged
-  in the imported message metadata.
+  chosen default engine on the user's machine. **Not measured yet.**
 - No accuracy number should be published until it is measured on a committed
   set of synthetic Arabic screenshots.
+- Confidence scoring and low-confidence flags are future work.
 
 ## Privacy
 
-- No network access in any OCR path.
+- No network access in any OCR path. Tesseract is a local subprocess.
 - Images and OCR results stay on the device; extracted text is stored in the
-  existing SQLite database.
+  existing SQLite database (including the local OCR cache).
 
 ## Dependencies
 
-- Core install stays light: no OCR dependency by default.
-- `pamyat[ocr]` → Surya (+ torch). Heavy; documented.
-- `pamyat[ocr-tesseract]` → pytesseract wrapper (still needs the system binary).
-- Tesseract system binary is documented as a prerequisite, not auto-installed.
+- Core install stays light: no OCR Python dependency by default.
+- Tesseract system binary and language data are a documented prerequisite, not
+  auto-installed or downloaded by pamyat.
+- `pamyat[ocr]` (Surya) and `pamyat[ocr-tesseract]` extras are not added yet.
 
-## Storage changes (design only)
+## Storage changes (implemented)
 
-- New table `ocr_cache(image_sha256, engine, engine_version, text, created_at)`.
+- `ocr_cache(image_sha256, engine, engine_version, lang, text, created_at)`.
 - New importer `screenshot` registered alongside `telegram`, `whatsapp`, etc.
-- Message `platform` = `screenshot`.
-- Extracted text flows through the existing `normalize_for_search` and
+- Message `platform` = `screenshot`; optional `fingerprint_key` on `Message`
+  for image-based idempotency.
+- Extracted text flows through the existing `insert_message` normalization and
   `stem_text` pipeline into `messages_fts` (including the `stems` column); no
   FTS schema changes are needed.
 
 ## Testing
 
-- Unit tests under `tests/` only:
-  - Format conversion (`text` ↔ `whatsapp`).
-  - Importer idempotency (fingerprint).
-  - Auto-selection logic with mocked engine availability.
-- A small, committed set of synthetic Arabic chat screenshots (generated, not
-  real user data) for smoke tests.
-- Accuracy eval (CER/WER) is a manual/optional harness, not part of CI, because
-  it needs heavy models and ground truth.
+- Unit tests in `tests/test_ocr.py` run offline and mock the Tesseract binary:
+  - image detection, EXIF parser (both byte orders, mtime fallback), importer
+    and fingerprint behavior, cache keys, missing/timeout/failure errors;
+  - CLI `ocr` (text, JSON, WhatsApp format with `--date`, bad options, missing
+    engine), `doctor` status, screenshot import/dedupe/search, and folder
+    import;
+  - WhatsApp format round-trips through the existing WhatsApp importer.
+- No synthetic screenshot set is committed and no accuracy eval harness exists
+  yet; a real Tesseract smoke test is manual.
 
 ## Risks and limitations
 
 - No public benchmark for Arabic chat screenshots is known; measure on your own
   synthetic set before making claims.
-- Surya license terms must be checked before any redistribution or hosted use.
-- GPU availability varies; the CPU fallback (Tesseract) is less accurate on
-  photos than on clean digital screenshots.
+- Tesseract accuracy on Arabic screenshots depends on image quality and on
+  installed language data; v1 uses `--psm 6` (one text block) rather than
+  layout/bubble analysis.
+- Surya license terms must be checked before any future redistribution or
+  hosted use.
 - Bubble/sender attribution and timestamp recovery from UI are hard; v1 keeps
   them minimal and honest.
-

@@ -142,7 +142,8 @@ def add_many(
         raise ValueError("message_ids and vectors must have the same length")
     # message_vectors upsert (chunked).
     mv_rows = [
-        (int(mid), len(vec), pack_vector(vec)) for mid, vec in zip(message_ids, vectors)
+        (int(mid), len(vec), pack_vector(vec))
+        for mid, vec in zip(message_ids, vectors, strict=True)
     ]
     for start in range(0, len(mv_rows), batch_size):
         chunk = mv_rows[start : start + batch_size]
@@ -166,7 +167,8 @@ def add_many(
             [(mid,) for mid in chunk_ids],
         )
     vec_rows = [
-        (int(mid), pack_vector(vec)) for mid, vec in zip(message_ids, vectors)
+        (int(mid), pack_vector(vec))
+        for mid, vec in zip(message_ids, vectors, strict=True)
     ]
     for start in range(0, len(vec_rows), batch_size):
         chunk = vec_rows[start : start + batch_size]

@@ -178,19 +178,22 @@ def test_timeline_limit_keeps_most_recent_topics_in_order(db):
 
 def test_select_rows_streams_with_limit(db):
     from datetime import datetime, timedelta
+
     from pamyat.models import Message
     from pamyat.storage import insert_message
     from pamyat.topics import _select_rows
 
     base = datetime(2024, 1, 1, 0, 0)
     for i in range(5):
-        insert_message(db, Message("whatsapp", "c", "أحمد", base + timedelta(minutes=i), f"msg {i}"))
+        when = base + timedelta(minutes=i)
+        insert_message(db, Message("whatsapp", "c", "أحمد", when, f"msg {i}"))
     db.commit()
     rows = list(_select_rows(db, "c", None, None, None, max_rows=3))
     assert len(rows) == 3
 
 def test_timeline_skips_corrupt_timestamps(db):
     from datetime import datetime
+
     from pamyat.models import Message
     from pamyat.storage import insert_message
 
