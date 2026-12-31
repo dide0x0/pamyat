@@ -79,6 +79,38 @@ def _clean_text(
     return text.strip()
 
 
+def _block_text(value: Any) -> str:
+    """Collect readable text from Slack Block Kit structures."""
+    parts: list[str] = []
+
+    def visit(item: Any) -> None:
+        if isinstance(item, str):
+            if item.strip():
+                parts.append(item.strip())
+            return
+        if isinstance(item, list):
+            for nested in item:
+                visit(nested)
+            return
+        if not isinstance(item, dict):
+            return
+        for key in ("text", "fallback", "plain_text", "alt_text"):
+            nested = item.get(key)
+            if isinstance(nested, str) and nested.strip():
+                parts.append(nested.strip())
+            elif isinstance(nested, dict):
+                visit(nested)
+        for key in ("elements", "fields", "blocks", "accessory"):
+            nested = item.get(key)
+            if nested is not None:
+                visit(nested)
+
+    visit(value)
+    return " ".join(parts).strip()
+
+
+
+
 def _display_name(user: dict[str, Any]) -> str:
     profile = user.get("profile") if isinstance(user.get("profile"), dict) else {}
     for value in (
@@ -220,6 +252,11 @@ class SlackImporter(BaseImporter):
                             if isinstance(value, str) and value.strip():
                                 parts.append(value.strip())
                                 break
+                if not parts:
+                    blocks = item.get("blocks")
+                    block_summary = _block_text(blocks)
+                    if block_summary:
+                        parts.append(block_summary)
                 text = " ".join(parts).strip()
             if not text:
                 continue

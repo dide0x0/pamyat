@@ -318,3 +318,34 @@ def test_slack_file_only_message_uses_file_name(tmp_path):
     messages = list(iter_messages(workspace))
     assert len(messages) == 1
     assert messages[0].text == "Budget"
+
+
+def test_slack_block_text_fallback(tmp_path):
+    workspace = tmp_path / "workspace"
+    workspace.mkdir(parents=True, exist_ok=True)
+    (workspace / "users.json").write_text("[]", encoding="utf-8")
+    (workspace / "general").mkdir(parents=True, exist_ok=True)
+    (workspace / "general" / "2024-05-01.json").write_text(
+        json.dumps(
+            [
+                {
+                    "type": "message",
+                    "user": "U1",
+                    "text": "",
+                    "ts": "1714561200.000000",
+                    "blocks": [
+                        {
+                            "type": "section",
+                            "text": {"type": "mrkdwn", "text": "Deployed *v2*"},
+                        }
+                    ],
+                }
+            ]
+        ),
+        encoding="utf-8",
+    )
+    from pamyat.importers import iter_messages
+
+    messages = list(iter_messages(workspace))
+    assert len(messages) == 1
+    assert messages[0].text == "Deployed *v2*"
